@@ -12,14 +12,10 @@ const {
   logger
 } = require('./utils');
 
-// Fila assíncrona em memória para ingestão sem nunca bloquear o redirecionamento
 const clickQueue = [];
 let isProcessingQueue = false;
 const MAX_QUEUE_SIZE = 5000;
 
-/**
- * Enfileira um evento de clique de forma não-bloqueante após a resposta HTTP.
- */
 function enqueueClickEvent(payload) {
   if (clickQueue.length >= MAX_QUEUE_SIZE) {
     logger.warn('Fila de analytics atingiu o limite máximo; evento descartado');
@@ -27,15 +23,11 @@ function enqueueClickEvent(payload) {
   }
 
   clickQueue.push(payload);
-
   if (!isProcessingQueue) {
     setImmediate(processClickQueue);
   }
 }
 
-/**
- * Worker assíncrono que consome a fila de cliques e persiste em click_events e daily_link_stats.
- */
 async function processClickQueue() {
   if (isProcessingQueue) return;
   isProcessingQueue = true;
@@ -54,13 +46,6 @@ async function processClickQueue() {
   }
 }
 
-/**
- * Camada 2 de filtragem e gravação de analytics:
- * - Normaliza dispositivo, navegador e SO com ua-parser-js
- * - Revalida assinatura de bot mesmo que tenha passado pela Camada 1
- * - Resolve país/cidade via GeoIP
- * - Salva evento bruto com IP/UA hasheados e atualiza daily_link_stats
- */
 async function recordClickEvent(payload) {
   const {
     linkId,
@@ -76,7 +61,6 @@ async function recordClickEvent(payload) {
 
   const occurredAt = payload.occurredAt ? new Date(payload.occurredAt) : new Date();
 
-  // Camada 2: reavaliação de bot caso não tenha sido marcado na Camada 1
   const layer2Bot =
     botVerdict && botVerdict.isBot
       ? botVerdict
@@ -85,7 +69,6 @@ async function recordClickEvent(payload) {
   const isBot = Boolean(layer2Bot.isBot);
   const botCategory = isBot ? (layer2Bot.category || 'unknown') : null;
 
-  // Análise confiável de dispositivo/navegador/SO com ua-parser-js
   const parser = new UAParser(userAgent || '');
   const device = parser.getDevice();
   const browser = parser.getBrowser();
@@ -105,17 +88,12 @@ async function recordClickEvent(payload) {
   const browserName = browser.name || 'Desconhecido';
   const osName = os.name || 'Desconhecido';
 
-  // Geolocalização via plataforma ou GeoIP
   const geo = await resolveGeoLocation({ headers: headers || {} }, clientIp);
-
-  // Anonimização irreversível de IP e User-Agent (nunca grava IP em texto puro)
   const ipHash = hashSensitiveValue(clientIp || 'unknown', 'ip');
   const userAgentHash = hashSensitiveValue(userAgent || 'unknown', 'ua');
-
   const referrerDomain = extractReferrerDomain(referrer);
   const channel = classifyChannel(referrer, query || {});
 
-  // 1. Grava evento bruto em click_events
   await ClickEvent.create({
     linkId,
     slug,
@@ -124,12 +102,13 @@ async function recordClickEvent(payload) {
     country: geo.country,
     countryName: geo.countryName,
     city: geo.city || '',
-    referrer: (referrer || '').slice(0, 500),
+    referrer: (referrer || '').slice(0, 1000),
     referrerDomain,
     channel,
     deviceType,
     browser: browserName,
     os: osName,
+    publicIp: String(clientIp || '').slice(0, 64),
     ipHash,
     userAgentHash,
     isBot,
@@ -137,7 +116,6 @@ async function recordClickEvent(payload) {
     createdAt: occurredAt
   });
 
-  // 2. Atualiza contadores agregados em daily_link_stats
   const dateStr = formatDateUTC(occurredAt);
   await updateDailyLinkStats({
     linkId,
@@ -149,10 +127,6 @@ async function recordClickEvent(payload) {
   });
 }
 
-/**
- * Atualiza a coleção daily_link_stats em tempo quase real.
- * Bots incrementam apenas botClicks e NUNCA entram em totalClicks ou uniqueVisitors humanos.
- */
 async function updateDailyLinkStats({ linkId, userId, date, country, ipHash, isBot }) {
   const filter = { linkId, date, country };
 
@@ -168,7 +142,6 @@ async function updateDailyLinkStats({ linkId, userId, date, country, ipHash, isB
     return;
   }
 
-  // Para cliques humanos, verifica se o ipHash já existe no dia para contar visitante único
   const existing = await DailyLinkStat.findOne(filter).select('_id uniqueIpHashes').lean();
 
   if (!existing) {
@@ -193,7 +166,6 @@ async function updateDailyLinkStats({ linkId, userId, date, country, ipHash, isB
 
   if (!alreadySeen) {
     update.$inc.uniqueVisitors = 1;
-    // Limita o array em memória por documento para evitar crescimento excessivo
     if ((existing.uniqueIpHashes || []).length < 5000) {
       update.$addToSet = { uniqueIpHashes: ipHash };
     }
@@ -202,33 +174,25 @@ async function updateDailyLinkStats({ linkId, userId, date, country, ipHash, isB
   await DailyLinkStat.updateOne(filter, update);
 }
 
-/**
- * Calcula o intervalo de datas (atual e período anterior) para filtros do dashboard.
- */
 function resolvePeriodRange(period = '30d', customFrom, customTo) {
   const now = new Date();
   let end = new Date(now);
   let start;
 
   switch (period) {
-    case 'today': {
+    case 'today':
       start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
       break;
-    }
-    case 'yesterday': {
-      const y = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1, 0, 0, 0));
-      start = y;
+    case 'yesterday':
+      start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1, 0, 0, 0));
       end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1, 23, 59, 59, 999));
       break;
-    }
-    case '7d': {
+    case '7d':
       start = new Date(now.getTime() - 7 * 86400 * 1000);
       break;
-    }
-    case '90d': {
+    case '90d':
       start = new Date(now.getTime() - 90 * 86400 * 1000);
       break;
-    }
     case 'custom': {
       const parsedFrom = customFrom ? new Date(customFrom) : new Date(now.getTime() - 30 * 86400 * 1000);
       const parsedTo = customTo ? new Date(customTo) : now;
@@ -237,10 +201,9 @@ function resolvePeriodRange(period = '30d', customFrom, customTo) {
       break;
     }
     case '30d':
-    default: {
+    default:
       start = new Date(now.getTime() - 30 * 86400 * 1000);
       break;
-    }
   }
 
   const durationMs = Math.max(86400 * 1000, end.getTime() - start.getTime());

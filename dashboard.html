@@ -10,18 +10,18 @@
 </head>
 <body>
   <header class="topbar">
-    <div style="display:flex;align-items:center;gap:20px;">
+    <div class="topbar-left">
       <a href="/dashboard" class="brand-header" style="text-decoration:none;">
-        <iconify-icon icon="solar:flag-2-bold-duotone" width="26"></iconify-icon>
+        <iconify-icon icon="solar:flag-2-bold" width="26"></iconify-icon>
         <span>LinkFlag</span>
       </a>
       <nav class="topbar-nav">
         <a href="/dashboard" class="nav-link active">
-          <iconify-icon icon="solar:chart-2-bold-duotone" width="18"></iconify-icon>
+          <iconify-icon icon="solar:chart-2-bold" width="18"></iconify-icon>
           <span>Visão Geral</span>
         </a>
         <a href="/create-link" class="nav-link">
-          <iconify-icon icon="solar:add-circle-bold-duotone" width="18"></iconify-icon>
+          <iconify-icon icon="solar:add-circle-bold" width="18"></iconify-icon>
           <span>Novo Link</span>
         </a>
       </nav>
@@ -29,14 +29,14 @@
 
     <div class="topbar-actions">
       <span class="user-pill">
-        <iconify-icon icon="solar:user-circle-bold-duotone" width="18"></iconify-icon>
+        <iconify-icon icon="solar:user-circle-bold" width="18"></iconify-icon>
         <span id="navUsername">...</span>
       </span>
       <button type="button" id="themeToggle" class="btn btn-secondary btn-icon" title="Alternar tema">
-        <iconify-icon icon="solar:sun-2-bold-duotone" width="18"></iconify-icon>
+        <iconify-icon icon="solar:sun-2-bold" width="18"></iconify-icon>
       </button>
       <button type="button" id="logoutBtn" class="btn btn-secondary btn-sm">
-        <iconify-icon icon="solar:logout-3-bold-duotone" width="16"></iconify-icon>
+        <iconify-icon icon="solar:logout-3-bold" width="16"></iconify-icon>
         <span>Sair</span>
       </button>
     </div>
@@ -46,26 +46,25 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">
-          <iconify-icon icon="solar:graph-up-bold-duotone" width="26"></iconify-icon>
+          <iconify-icon icon="solar:graph-up-bold" width="26"></iconify-icon>
           <span>Painel de Métricas</span>
         </h1>
         <p class="page-subtitle">Os números principais refletem apenas cliques humanos. Crawlers e bots são filtrados automaticamente.</p>
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <div class="header-actions">
         <button type="button" id="exportCsvBtn" class="btn btn-secondary">
-          <iconify-icon icon="solar:download-minimalistic-bold-duotone" width="18"></iconify-icon>
+          <iconify-icon icon="solar:download-minimalistic-bold" width="18"></iconify-icon>
           <span>Exportar CSV</span>
         </button>
         <a href="/create-link" class="btn btn-primary">
-          <iconify-icon icon="solar:link-round-bold-duotone" width="18"></iconify-icon>
-          <span>Criar Subdomínio</span>
+          <iconify-icon icon="solar:link-round-bold" width="18"></iconify-icon>
+          <span>Criar Link</span>
         </a>
       </div>
     </div>
 
     <div id="dashboardAlert" class="alert alert-error hidden"></div>
 
-    <!-- Barra de filtros -->
     <section class="filter-bar">
       <select id="filterPeriod" aria-label="Período">
         <option value="today">Hoje</option>
@@ -99,17 +98,16 @@
       <input type="text" id="filterReferrer" placeholder="Referrer (ex: google.com)" aria-label="Domínio referrer">
 
       <button type="button" id="applyFiltersBtn" class="btn btn-primary">
-        <iconify-icon icon="solar:filter-bold-duotone" width="18"></iconify-icon>
+        <iconify-icon icon="solar:filter-bold" width="18"></iconify-icon>
         <span>Aplicar</span>
       </button>
     </section>
 
-    <!-- KPIs -->
     <section class="kpi-grid">
       <article class="card kpi-card">
         <div class="kpi-top">
-          <span>Cliques Humanos (Período)</span>
-          <iconify-icon icon="solar:cursor-bold-duotone" width="20"></iconify-icon>
+          <span>Cliques Humanos</span>
+          <span class="kpi-icon-badge"><iconify-icon icon="solar:cursor-bold" width="20"></iconify-icon></span>
         </div>
         <div id="kpiHumanClicks" class="kpi-value">0</div>
         <div id="kpiHumanTrend" class="kpi-meta">0% vs período anterior</div>
@@ -118,7 +116,7 @@
       <article class="card kpi-card">
         <div class="kpi-top">
           <span>Visitantes Únicos</span>
-          <iconify-icon icon="solar:users-group-rounded-bold-duotone" width="20"></iconify-icon>
+          <span class="kpi-icon-badge"><iconify-icon icon="solar:users-group-rounded-bold" width="20"></iconify-icon></span>
         </div>
         <div id="kpiUniqueVisitors" class="kpi-value">0</div>
         <div id="kpiQuickWindows" class="kpi-meta">Hoje: 0 | 7d: 0 | 30d: 0</div>
@@ -127,7 +125,7 @@
       <article class="card kpi-card">
         <div class="kpi-top">
           <span>Bots Bloqueados</span>
-          <iconify-icon icon="solar:shield-check-bold-duotone" width="20"></iconify-icon>
+          <span class="kpi-icon-badge"><iconify-icon icon="solar:shield-check-bold" width="20"></iconify-icon></span>
         </div>
         <div id="kpiBotsBlocked" class="kpi-value">0</div>
         <div class="kpi-meta">Fora dos totais humanos</div>
@@ -136,19 +134,18 @@
       <article class="card kpi-card">
         <div class="kpi-top">
           <span>Links Ativos</span>
-          <iconify-icon icon="solar:link-circle-bold-duotone" width="20"></iconify-icon>
+          <span class="kpi-icon-badge"><iconify-icon icon="solar:link-circle-bold" width="20"></iconify-icon></span>
         </div>
         <div id="kpiActiveLinks" class="kpi-value">0</div>
-        <div id="kpiTopLink" class="kpi-meta">Melhor desempenho: --</div>
+        <div id="kpiTopLink" class="kpi-meta">Melhor: --</div>
       </article>
     </section>
 
-    <!-- Gráfico e Países com bandeiras Iconify -->
     <section class="grid-2">
       <article class="card">
         <div class="card-header">
           <h2 class="card-title">
-            <iconify-icon icon="solar:chart-square-bold-duotone" width="20"></iconify-icon>
+            <iconify-icon icon="solar:chart-square-bold" width="20"></iconify-icon>
             <span>Cliques Humanos por Dia</span>
           </h2>
         </div>
@@ -160,8 +157,8 @@
       <article class="card">
         <div class="card-header">
           <h2 class="card-title">
-            <iconify-icon icon="solar:global-bold-duotone" width="20"></iconify-icon>
-            <span>Países (Bandeiras e Tendência)</span>
+            <iconify-icon icon="solar:global-bold" width="20"></iconify-icon>
+            <span>Países</span>
           </h2>
         </div>
         <div id="countriesList" class="metric-list">
@@ -170,16 +167,15 @@
       </article>
     </section>
 
-    <!-- Tabela de Links -->
     <section class="card">
       <div class="card-header" style="flex-wrap:wrap;">
         <h2 class="card-title">
-          <iconify-icon icon="solar:list-bold-duotone" width="20"></iconify-icon>
+          <iconify-icon icon="solar:list-bold" width="20"></iconify-icon>
           <span>Os Meus Subdomínios</span>
         </h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input type="text" id="searchLinksInput" placeholder="Pesquisar subdomínio ou título..." style="width:220px;">
-          <select id="statusLinksSelect" style="width:140px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;max-width:380px;">
+          <input type="text" id="searchLinksInput" placeholder="Pesquisar subdomínio..." style="flex:1;min-width:160px;">
+          <select id="statusLinksSelect" style="width:130px;">
             <option value="all">Todos</option>
             <option value="active">Ativos</option>
             <option value="paused">Pausados</option>
@@ -195,7 +191,7 @@
               <th>Subdomínio</th>
               <th>Destino</th>
               <th>Estado</th>
-              <th>Cliques Humanos</th>
+              <th>Humanos</th>
               <th>Bots</th>
               <th>Ações</th>
             </tr>
@@ -209,22 +205,30 @@
 
     <footer class="privacy-footer">
       <span>
-        <iconify-icon icon="solar:shield-keyhole-bold-duotone" width="16"></iconify-icon>
-        Privacidade: nenhum endereço IP completo ou dado pessoal identificável é armazenado. Apenas hashes salgados anónimos são usados para contagem de visitantes únicos.
+        <iconify-icon icon="solar:shield-keyhole-bold" width="16"></iconify-icon>
+        LinkFlag Analytics — Proteção anti-bot ativa em duas camadas.
       </span>
       <span id="retentionNotice">Retenção de eventos brutos: 180 dias.</span>
     </footer>
   </main>
 
-  <!-- Modal de QR Code -->
+  <nav class="mobile-bottom-nav" aria-label="Navegação Mobile">
+    <a href="/dashboard" class="mobile-nav-item active">
+      <iconify-icon icon="solar:chart-2-bold" width="22"></iconify-icon>
+      <span>Painel</span>
+    </a>
+    <a href="/create-link" class="mobile-nav-item">
+      <iconify-icon icon="solar:add-circle-bold" width="22"></iconify-icon>
+      <span>Novo Link</span>
+    </a>
+  </nav>
+
   <div id="qrModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <h3 style="margin:0 0 6px;">QR Code do Subdomínio</h3>
       <p id="qrModalUrl" class="page-subtitle" style="word-break:break-all;"></p>
       <div id="qrContainer" class="qr-preview"></div>
-      <div>
-        <button type="button" id="closeQrModal" class="btn btn-secondary btn-block">Fechar</button>
-      </div>
+      <button type="button" id="closeQrModal" class="btn btn-secondary btn-block">Fechar</button>
     </div>
   </div>
 

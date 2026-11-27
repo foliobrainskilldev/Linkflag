@@ -83,19 +83,29 @@
     document.getElementById('detailBotClicks').textContent = data.summary.botClicks.toLocaleString('pt-PT');
     document.getElementById('detailBotRate').textContent = `${data.summary.botRate}%`;
 
-    // Gráfico diário
     const ctx = document.getElementById('detailChart').getContext('2d');
     if (detailChart) detailChart.destroy();
     detailChart = new Chart(ctx, {
       type: 'bar',
       data: {
         labels: data.byDay.map((d) => d.date),
-        datasets: [{ label: 'Cliques Humanos', data: data.byDay.map((d) => d.clicks), backgroundColor: '#38bdf8' }]
+        datasets: [
+          {
+            label: 'Cliques Humanos',
+            data: data.byDay.map((d) => d.clicks),
+            backgroundColor: '#38bdf8',
+            borderRadius: 8
+          }
+        ]
       },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+      }
     });
 
-    // Países com bandeiras Iconify
     renderSimpleMetricList('detailCountries', data.countries, 'name', 'Sem dados de países.');
     renderSimpleMetricList('detailChannels', data.channels, 'name', 'Sem dados de canais.');
     renderSimpleMetricList('detailReferrers', data.referrers, 'domain', 'Sem referrers.');
@@ -104,10 +114,9 @@
     renderSimpleMetricList('detailCities', data.cities, 'city', 'Sem dados de cidades.');
     renderSimpleMetricList('detailOs', data.os, 'name', 'Sem dados de sistemas.');
 
-    // Últimos cliques (sem expor IP)
     const tbody = document.getElementById('recentClicksBody');
     if (!data.recentClicks.length) {
-      tbody.innerHTML = '<tr><td colspan="5">Sem eventos recentes neste período.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6">Sem eventos recentes neste período.</td></tr>';
       return;
     }
 
@@ -118,16 +127,30 @@
         const typeBadge = ev.isBot
           ? `<span class="badge badge-paused">Bot (${escapeHtml(ev.botCategory || 'unknown')})</span>`
           : '<span class="badge badge-active">Humano</span>';
+
+        const originHtml = ev.referrer
+          ? `<a href="${escapeHtml(ev.referrer)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ev.referrer)}</a>`
+          : `<span>${escapeHtml(ev.originUrl || 'Acesso direto')}</span>`;
+
         return `
           <tr>
-            <td>${escapeHtml(dt)}</td>
+            <td style="white-space:nowrap;">${escapeHtml(dt)}</td>
             <td>
               <span class="metric-label">
                 <iconify-icon icon="${escapeHtml(ev.flagIcon)}" width="18"></iconify-icon>
                 <span>${escapeHtml(loc)}</span>
               </span>
             </td>
-            <td>${escapeHtml(ev.channel)} / ${escapeHtml(ev.referrerDomain)}</td>
+            <td>
+              <span class="ip-badge">
+                <iconify-icon icon="solar:server-minimalistic-bold" width="14"></iconify-icon>
+                <span>${escapeHtml(ev.publicIp || 'Indisponível')}</span>
+              </span>
+            </td>
+            <td class="origin-url-cell">
+              <div style="font-weight:700;text-transform:capitalize;">${escapeHtml(ev.channel)}</div>
+              <div>${originHtml}</div>
+            </td>
             <td>${escapeHtml(ev.deviceType)} / ${escapeHtml(ev.browser)} (${escapeHtml(ev.os)})</td>
             <td>${typeBadge}</td>
           </tr>`;

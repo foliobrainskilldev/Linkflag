@@ -10,9 +10,6 @@ const { getCountryInfo, escapeCsvField, buildShortUrl } = require('./utils');
 const router = express.Router();
 router.use(requireAuth);
 
-/**
- * Constrói o filtro base do MongoDB Aggregation Pipeline a partir da query string.
- */
 function buildBaseMatch(userId, query, start, end) {
   const match = {
     userId: new mongoose.Types.ObjectId(userId),
@@ -38,28 +35,15 @@ function buildBaseMatch(userId, query, start, end) {
   return match;
 }
 
-/**
- * Calcula variação percentual entre período atual e anterior.
- */
 function calcTrend(current, previous) {
-  if (previous === 0) {
-    return current > 0 ? 100 : 0;
-  }
+  if (previous === 0) return current > 0 ? 100 : 0;
   return Math.round(((current - previous) / previous) * 100);
 }
 
-/**
- * GET /api/analytics/overview
- * Métricas gerais do dashboard (cliques humanos em destaque + bots bloqueados separados).
- */
 router.get('/overview', async (req, res, next) => {
   try {
     const userId = req.user.uid;
-    const { start, end, prevStart, prevEnd } = resolvePeriodRange(
-      req.query.period,
-      req.query.from,
-      req.query.to
-    );
+    const { start, end, prevStart, prevEnd } = resolvePeriodRange(req.query.period, req.query.from, req.query.to);
 
     const currentMatch = buildBaseMatch(userId, req.query, start, end);
     const prevMatch = buildBaseMatch(userId, req.query, prevStart, prevEnd);
@@ -94,12 +78,7 @@ router.get('/overview', async (req, res, next) => {
             ],
             byDay: [
               { $match: { isBot: false } },
-              {
-                $group: {
-                  _id: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt' } },
-                  clicks: { $sum: 1 }
-                }
-              },
+              { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt' } }, clicks: { $sum: 1 } } },
               { $sort: { _id: 1 } }
             ],
             countries: [
@@ -144,11 +123,7 @@ router.get('/overview', async (req, res, next) => {
           }
         }
       ]),
-      Link.countDocuments({
-        userId,
-        isActive: true,
-        $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }]
-      }),
+      Link.countDocuments({ userId, isActive: true, $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] }),
       ClickEvent.aggregate([
         { $match: { ...currentMatch, isBot: false } },
         { $group: { _id: '$linkId', slug: { $first: '$slug' }, clicks: { $sum: 1 } } },
@@ -165,25 +140,19 @@ router.get('/overview', async (req, res, next) => {
     const prevCountryMap = new Map(prevCountriesRaw.map((c) => [c._id, c.clicks]));
     const countries = (facet.countries || []).map((c) => {
       const info = getCountryInfo(c._id);
-      const prevVal = prevCountryMap.get(c._id) || 0;
       return {
         code: info.code,
         name: info.name,
         flagIcon: info.flagIcon,
         clicks: c.clicks,
         percentage: totalHumanPeriod > 0 ? Math.round((c.clicks / totalHumanPeriod) * 1000) / 10 : 0,
-        trend: calcTrend(c.clicks, prevVal)
+        trend: calcTrend(c.clicks, prevCountryMap.get(c._id) || 0)
       };
     });
 
     const qc = quickCounters[0] || { totalAllTime: 0, today: 0, last7d: 0, last30d: 0 };
     const topLink = topLinkRaw[0]
-      ? {
-          id: topLinkRaw[0]._id,
-          slug: topLinkRaw[0].slug,
-          shortUrl: buildShortUrl(topLinkRaw[0].slug),
-          clicks: topLinkRaw[0].clicks
-        }
+      ? { id: topLinkRaw[0]._id, slug: topLinkRaw[0].slug, shortUrl: buildShortUrl(topLinkRaw[0].slug), clicks: topLinkRaw[0].clicks }
       : null;
 
     return res.json({
@@ -211,10 +180,6 @@ router.get('/overview', async (req, res, next) => {
   }
 });
 
-/**
- * GET /api/analytics/links/:id
- * Métricas detalhadas de um link específico (incluindo cidades, navegadores, SO e últimos cliques).
- */
 router.get('/links/:id', async (req, res, next) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -228,12 +193,7 @@ router.get('/links/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'Link não encontrado.' });
     }
 
-    const { start, end, prevStart, prevEnd } = resolvePeriodRange(
-      req.query.period,
-      req.query.from,
-      req.query.to
-    );
-
+    const { start, end, prevStart, prevEnd } = resolvePeriodRange(req.query.period, req.query.from, req.query.to);
     const baseQuery = { ...req.query, linkId: req.params.id };
     const currentMatch = buildBaseMatch(req.user.uid, baseQuery, start, end);
     const prevMatch = buildBaseMatch(req.user.uid, baseQuery, prevStart, prevEnd);
@@ -255,12 +215,7 @@ router.get('/links/:id', async (req, res, next) => {
             ],
             byDay: [
               { $match: { isBot: false } },
-              {
-                $group: {
-                  _id: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt' } },
-                  clicks: { $sum: 1 }
-                }
-              },
+              { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt' } }, clicks: { $sum: 1 } } },
               { $sort: { _id: 1 } }
             ],
             countries: [
@@ -310,9 +265,9 @@ router.get('/links/:id', async (req, res, next) => {
         { $group: { _id: '$country', clicks: { $sum: 1 } } }
       ]),
       ClickEvent.find(currentMatch)
-        .select('occurredAt country countryName city referrerDomain channel deviceType browser os isBot botCategory')
+        .select('occurredAt country countryName city referrer referrerDomain channel deviceType browser os publicIp isBot botCategory')
         .sort({ occurredAt: -1 })
-        .limit(30)
+        .limit(50)
         .lean()
     ]);
 
@@ -338,19 +293,11 @@ router.get('/links/:id', async (req, res, next) => {
 
     const cities = (facet.cities || []).map((c) => {
       const info = getCountryInfo(c._id.country);
-      return {
-        city: c._id.city,
-        country: info.code,
-        flagIcon: info.flagIcon,
-        clicks: c.clicks
-      };
+      return { city: c._id.city, country: info.code, flagIcon: info.flagIcon, clicks: c.clicks };
     });
 
     return res.json({
-      link: {
-        ...link,
-        shortUrl: buildShortUrl(link.slug)
-      },
+      link: { ...link, shortUrl: buildShortUrl(link.slug) },
       summary: {
         humanClicks,
         uniqueVisitors: (summary.uniqueIps || []).filter(Boolean).length,
@@ -370,7 +317,9 @@ router.get('/links/:id', async (req, res, next) => {
         return {
           ...rc,
           countryName: info.name,
-          flagIcon: info.flagIcon
+          flagIcon: info.flagIcon,
+          originUrl: rc.referrer || 'Acesso direto',
+          publicIp: rc.publicIp || 'Indisponível'
         };
       })
     });
@@ -379,10 +328,6 @@ router.get('/links/:id', async (req, res, next) => {
   }
 });
 
-/**
- * GET /api/analytics/export
- * Exporta relatório de cliques humanos em formato CSV (sem expor IPs).
- */
 router.get('/export', async (req, res, next) => {
   try {
     const { start, end } = resolvePeriodRange(req.query.period, req.query.from, req.query.to);
@@ -390,7 +335,7 @@ router.get('/export', async (req, res, next) => {
     match.isBot = false;
 
     const events = await ClickEvent.find(match)
-      .select('occurredAt slug country countryName city referrerDomain channel deviceType browser os')
+      .select('occurredAt slug country countryName city referrer referrerDomain channel deviceType browser os publicIp')
       .sort({ occurredAt: -1 })
       .limit(10000)
       .lean();
@@ -398,10 +343,12 @@ router.get('/export', async (req, res, next) => {
     const header = [
       'Data_UTC',
       'Subdominio',
+      'IP_Publico',
       'Codigo_Pais',
       'Pais',
       'Cidade',
-      'Referrer',
+      'URL_Origem',
+      'Dominio_Origem',
       'Canal',
       'Dispositivo',
       'Navegador',
@@ -412,9 +359,11 @@ router.get('/export', async (req, res, next) => {
       [
         escapeCsvField(new Date(ev.occurredAt).toISOString()),
         escapeCsvField(ev.slug),
+        escapeCsvField(ev.publicIp || ''),
         escapeCsvField(ev.country),
         escapeCsvField(ev.countryName),
         escapeCsvField(ev.city || ''),
+        escapeCsvField(ev.referrer || 'Acesso direto'),
         escapeCsvField(ev.referrerDomain),
         escapeCsvField(ev.channel),
         escapeCsvField(ev.deviceType),

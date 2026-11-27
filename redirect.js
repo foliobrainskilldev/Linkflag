@@ -6,12 +6,18 @@ const { enqueueClickEvent } = require('./analytics');
 const { verifyPassword } = require('./auth');
 const { getClientIp, escapeHtml, buildShortUrl } = require('./utils');
 
-/**
- * Middleware principal de roteamento por subdomínio de segundo nível (*.go.seudominio.com):
- * - Preserva o painel em APP_DOMAIN (app.seudominio.com) e o domínio raiz (ROOT_DOMAIN)
- * - Extrai o slug exclusivamente de hostnames terminados em .<BASE_DOMAIN>
- * - Aplica Camada 1 anti-bot antes de redirecionar e grava analytics de forma assíncrona
- */
+// Caminhos automáticos de navegador/sistema que NUNCA devem contar como clique nem redirecionar
+const IGNORED_SYSTEM_PATHS = new Set([
+  '/favicon.ico',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/apple-touch-icon.png',
+  '/apple-touch-icon-precomposed.png',
+  '/manifest.json',
+  '/site.webmanifest',
+  '/ads.txt'
+]);
+
 async function subdomainRedirectHandler(req, res, next) {
   const BASE_DOMAIN = (process.env.BASE_DOMAIN || 'go.seudominio.com').toLowerCase();
   const APP_DOMAIN = (process.env.APP_DOMAIN || 'app.seudominio.com').toLowerCase();
@@ -19,7 +25,7 @@ async function subdomainRedirectHandler(req, res, next) {
 
   const host = String(req.hostname || (req.headers.host || '').split(':')[0]).toLowerCase();
 
-  // Permite acesso normal ao painel/dashboard e desenvolvimento local
+  // Preserva painel/dashboard e domínio raiz
   if (
     host === APP_DOMAIN ||
     host === `www.${ROOT_DOMAIN}` ||
@@ -30,7 +36,6 @@ async function subdomainRedirectHandler(req, res, next) {
     return next();
   }
 
-  // Se o hostname não terminar em .go.seudominio.com, retorna 404
   if (!host.endsWith(`.${BASE_DOMAIN}`)) {
     return res.status(404).type('html').send(renderStatusPage({
       code: 404,
@@ -39,8 +44,13 @@ async function subdomainRedirectHandler(req, res, next) {
     }));
   }
 
-  const slug = host.replace(`.${BASE_DOMAIN}`, '');
+  // Ignora pedidos secundários automáticos (/favicon.ico, /robots.txt, etc.)
+  const reqPath = String(req.path || '/').toLowerCase();
+  if (IGNORED_SYSTEM_PATHS.has(reqPath) || reqPath.startsWith('/.well-known/')) {
+    return res.status(204).end();
+  }
 
+  const slug = host.replace(`.${BASE_DOMAIN}`, '');
   if (!/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$/.test(slug) || slug.includes('--')) {
     return res.status(404).type('html').send(renderStatusPage({
       code: 404,
@@ -50,8 +60,6 @@ async function subdomainRedirectHandler(req, res, next) {
   }
 
   req.slug = slug;
-
-  // Atualiza regras dinâmicas de bots em segundo plano (não bloqueante)
   refreshDynamicBotRules().catch(() => {});
 
   const link = await getLinkBySlugCached(slug);
@@ -83,9 +91,7 @@ async function subdomainRedirectHandler(req, res, next) {
   const userAgent = String(req.headers['user-agent'] || '');
   const referrer = String(req.headers.referer || req.headers.referrer || '');
 
-  // =========================================================================
-  // CAMADA 1 — Bloqueio de bots e previews de redes sociais ANTES do destino
-  // =========================================================================
+  // CAMADA 1 — Bloqueio de bots e previews sociais ANTES do redirecionamento
   const botVerdict = detectBotRequest(req);
   if (botVerdict.isBot) {
     enqueueClickEvent({
@@ -209,10 +215,10 @@ function renderStatusPage({ code, title, message }) {
   <title>${code} - ${escapeHtml(title)} | LinkFlag</title>
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
 </head>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;">
-  <main style="max-width:420px;padding:32px;background:#1e293b;border-radius:16px;text-align:center;border:1px solid #334155;">
-    <iconify-icon icon="solar:link-broken-bold-duotone" width="48" style="color:#38bdf8;"></iconify-icon>
-    <h1 style="margin:16px 0 8px;font-size:1.5rem;">${escapeHtml(title)}</h1>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1120;color:#f8fafc;font-family:system-ui,sans-serif;padding:20px;">
+  <main style="width:100%;max-width:400px;padding:32px;background:#111827;border-radius:24px;text-align:center;border:1px solid #263244;">
+    <iconify-icon icon="solar:link-broken-bold" width="48" style="color:#38bdf8;"></iconify-icon>
+    <h1 style="margin:16px 0 8px;font-size:1.4rem;">${escapeHtml(title)}</h1>
     <p style="margin:0;color:#94a3b8;line-height:1.5;">${escapeHtml(message)}</p>
   </main>
 </body>
@@ -222,7 +228,7 @@ function renderStatusPage({ code, title, message }) {
 function renderPasswordPromptPage(link, errorMessage) {
   const title = escapeHtml(link.title || link.slug);
   const errHtml = errorMessage
-    ? `<p style="color:#f87171;background:rgba(248,113,113,0.12);padding:10px;border-radius:8px;font-size:0.9rem;">${escapeHtml(errorMessage)}</p>`
+    ? `<p style="color:#f87171;background:rgba(248,113,113,0.12);padding:10px;border-radius:12px;font-size:0.9rem;">${escapeHtml(errorMessage)}</p>`
     : '';
 
   return `<!DOCTYPE html>
@@ -234,19 +240,19 @@ function renderPasswordPromptPage(link, errorMessage) {
   <title>Link protegido | LinkFlag</title>
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
 </head>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;">
-  <form method="POST" style="width:100%;max-width:380px;padding:32px;background:#1e293b;border-radius:16px;border:1px solid #334155;box-sizing:border-box;">
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1120;color:#f8fafc;font-family:system-ui,sans-serif;padding:20px;">
+  <form method="POST" style="width:100%;max-width:380px;padding:32px;background:#111827;border-radius:24px;border:1px solid #263244;box-sizing:border-box;">
     <div style="text-align:center;margin-bottom:20px;">
-      <iconify-icon icon="solar:lock-password-bold-duotone" width="44" style="color:#38bdf8;"></iconify-icon>
+      <iconify-icon icon="solar:lock-password-bold" width="44" style="color:#38bdf8;"></iconify-icon>
       <h1 style="margin:12px 0 6px;font-size:1.35rem;">${title}</h1>
       <p style="margin:0;color:#94a3b8;font-size:0.9rem;">Este link está protegido por senha.</p>
     </div>
     ${errHtml}
     <label for="password" style="display:block;margin-bottom:6px;font-size:0.85rem;color:#cbd5e1;">Senha de acesso</label>
     <input id="password" name="password" type="password" required autocomplete="off"
-      style="width:100%;padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#f8fafc;box-sizing:border-box;margin-bottom:16px;">
+      style="width:100%;padding:12px 14px;border-radius:14px;border:1px solid #334155;background:#0b1120;color:#f8fafc;box-sizing:border-box;margin-bottom:16px;">
     <button type="submit"
-      style="width:100%;padding:12px;border:none;border-radius:10px;background:#38bdf8;color:#0f172a;font-weight:700;cursor:pointer;">
+      style="width:100%;padding:13px;border:none;border-radius:999px;background:#38bdf8;color:#0b1120;font-weight:700;cursor:pointer;">
       Continuar
     </button>
   </form>
