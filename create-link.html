@@ -4,8 +4,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Criar Subdomínio | LinkFlag</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/toast-select.css">
+  <style>
+    body, button, input, select, textarea { font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif !important; }
+    select.lf-native-hidden { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
+    .lf-select-trigger { display: inline-flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px; width: 100%; height: 42px !important; min-height: 42px !important; max-height: 42px !important; padding: 0 14px !important; background: var(--surface, #111827); color: var(--text, #f8fafc); border: 1px solid var(--border, #263244); border-radius: 12px; font-size: 0.9rem; font-weight: 500; line-height: 1; cursor: pointer; box-sizing: border-box; }
+    html[data-theme="light"] .lf-select-trigger { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+    .lf-select-trigger:focus { outline: none; border-color: #38bdf8; }
+    .lf-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lf-chevron { width: 16px; height: 16px; opacity: 0.7; flex-shrink: 0; }
+    .lf-toast-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.55); backdrop-filter: blur(2px); z-index: 9998; opacity: 0; pointer-events: none; transition: opacity 0.18s ease; }
+    .lf-toast-backdrop.open { opacity: 1; pointer-events: auto; }
+    .lf-toast-sheet { position: fixed; left: 50%; bottom: 16px; transform: translate(-50%, 20px); width: calc(100% - 24px); max-width: 420px; max-height: 62vh; background: #111827; color: #f8fafc; border: 1px solid #263244; border-radius: 16px; box-shadow: 0 14px 36px rgba(2, 6, 23, 0.45); z-index: 9999; opacity: 0; pointer-events: none; transition: transform 0.2s ease, opacity 0.2s ease; display: flex; flex-direction: column; overflow: hidden; }
+    html[data-theme="light"] .lf-toast-sheet { background: #ffffff; color: #0f172a; border-color: #e2e8f0; }
+    .lf-toast-sheet.open { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+    .lf-toast-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid rgba(148, 163, 184, 0.2); font-size: 0.85rem; font-weight: 700; color: #94a3b8; }
+    .lf-toast-close { background: transparent; border: none; color: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; padding: 2px 6px; }
+    .lf-toast-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+    .lf-toast-option { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 12px; border: none; border-radius: 10px; background: transparent; color: inherit; font-size: 0.92rem; text-align: left; cursor: pointer; }
+    .lf-toast-option:hover, .lf-toast-option:active { background: rgba(56, 189, 248, 0.14); }
+    .lf-toast-option.selected { background: rgba(56, 189, 248, 0.2); color: #38bdf8; font-weight: 700; }
+    html[data-theme="light"] .lf-toast-option.selected { color: #0284c7; }
+  </style>
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
 </head>
 <body>
@@ -130,7 +153,73 @@
     </section>
   </main>
 
-  <script src="/toast-select.js"></script>
+  <script>
+    (function () {
+      let backdrop, sheet, sheetTitle, sheetList;
+      function ensureDom() {
+        if (sheet) return;
+        backdrop = document.createElement('div');
+        backdrop.className = 'lf-toast-backdrop';
+        backdrop.addEventListener('click', closeToast);
+        sheet = document.createElement('div');
+        sheet.className = 'lf-toast-sheet';
+        sheet.innerHTML = '<div class="lf-toast-header"><span class="lf-toast-title">Selecionar</span><button type="button" class="lf-toast-close" aria-label="Fechar">&times;</button></div><div class="lf-toast-list"></div>';
+        sheetTitle = sheet.querySelector('.lf-toast-title');
+        sheetList = sheet.querySelector('.lf-toast-list');
+        sheet.querySelector('.lf-toast-close').addEventListener('click', closeToast);
+        document.body.appendChild(backdrop);
+        document.body.appendChild(sheet);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeToast(); });
+      }
+      function closeToast() { if (!sheet) return; backdrop.classList.remove('open'); sheet.classList.remove('open'); }
+      function openToast(selectEl, triggerBtn) {
+        ensureDom();
+        sheetTitle.textContent = selectEl.getAttribute('aria-label') || 'Selecionar opção';
+        sheetList.innerHTML = '';
+        Array.from(selectEl.options).forEach((opt) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lf-toast-option' + (opt.selected ? ' selected' : '');
+          btn.innerHTML = '<span></span>' + (opt.selected ? '<span>✓</span>' : '');
+          btn.firstChild.textContent = opt.textContent;
+          btn.addEventListener('click', () => {
+            selectEl.value = opt.value;
+            triggerBtn.querySelector('.lf-select-label').textContent = opt.textContent;
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            closeToast();
+          });
+          sheetList.appendChild(btn);
+        });
+        requestAnimationFrame(() => { backdrop.classList.add('open'); sheet.classList.add('open'); });
+      }
+      function syncLabel(selectEl, triggerBtn) {
+        const opt = selectEl.options[selectEl.selectedIndex];
+        triggerBtn.querySelector('.lf-select-label').textContent = opt ? opt.textContent : 'Selecionar';
+      }
+      function upgrade(selectEl) {
+        if (selectEl.dataset.lfUpgraded === 'true') return;
+        selectEl.dataset.lfUpgraded = 'true';
+        selectEl.classList.add('lf-native-hidden');
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'lf-select-trigger';
+        trigger.innerHTML = '<span class="lf-select-label"></span><svg class="lf-chevron" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>';
+        syncLabel(selectEl, trigger);
+        trigger.addEventListener('click', () => openToast(selectEl, trigger));
+        selectEl.addEventListener('change', () => syncLabel(selectEl, trigger));
+        const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+        if (desc && desc.set) {
+          Object.defineProperty(selectEl, 'value', {
+            get() { return desc.get.call(this); },
+            set(v) { desc.set.call(this, v); syncLabel(this, trigger); }
+          });
+        }
+        selectEl.parentNode.insertBefore(trigger, selectEl.nextSibling);
+      }
+      function init() { document.querySelectorAll('select').forEach(upgrade); }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+    })();
+  </script>
   <script src="/links-client.js"></script>
 </body>
 </html>

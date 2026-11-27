@@ -50,7 +50,6 @@
     return params.toString();
   }
 
-  // Carrega utilizador e política de retenção
   async function loadSession() {
     const res = await fetch('/api/auth/me');
     if (res.status === 401) {
@@ -65,7 +64,6 @@
     }
   }
 
-  // Carrega métricas de visão geral
   async function loadOverview() {
     try {
       const res = await fetch(`/api/analytics/overview?${buildFilterQuery()}`);
@@ -89,6 +87,7 @@
 
       renderChart(data.byDay || []);
       renderCountries(data.countries || []);
+      renderRecentClicks(data.recentClicks || []);
     } catch (err) {
       showAlert(err.message);
     }
@@ -122,7 +121,6 @@
     });
   }
 
-  // Lista de países com bandeiras Iconify (circle-flags / solar:global-bold-duotone)
   function renderCountries(countries) {
     const container = document.getElementById('countriesList');
     if (!countries.length) {
@@ -154,7 +152,53 @@
       .join('');
   }
 
-  // Carrega tabela de subdomínios
+  function renderRecentClicks(recentClicks) {
+    const tbody = document.getElementById('dashboardRecentClicksBody');
+    if (!tbody) return;
+    if (!recentClicks.length) {
+      tbody.innerHTML = '<tr><td colspan="7">Sem eventos recentes neste período.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = recentClicks
+      .map((ev) => {
+        const dt = new Date(ev.occurredAt).toLocaleString('pt-PT');
+        const loc = ev.city ? `${ev.countryName} (${ev.city})` : ev.countryName;
+        const typeBadge = ev.isBot
+          ? `<span class="badge badge-paused">Bot (${escapeHtml(ev.botCategory || 'unknown')})</span>`
+          : '<span class="badge badge-active">Humano</span>';
+
+        const originHtml = ev.referrer
+          ? `<a href="${escapeHtml(ev.referrer)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ev.referrer)}</a>`
+          : `<span>${escapeHtml(ev.originUrl || 'Acesso direto')}</span>`;
+
+        return `
+          <tr>
+            <td style="white-space:nowrap;">${escapeHtml(dt)}</td>
+            <td><strong>${escapeHtml(ev.slug || '--')}</strong></td>
+            <td>
+              <span class="metric-label">
+                <iconify-icon icon="${escapeHtml(ev.flagIcon || 'solar:global-bold')}" width="18"></iconify-icon>
+                <span>${escapeHtml(loc || 'Desconhecido')}</span>
+              </span>
+            </td>
+            <td>
+              <span class="ip-badge">
+                <iconify-icon icon="solar:server-minimalistic-bold" width="14"></iconify-icon>
+                <span>${escapeHtml(ev.publicIp || 'Indisponível')}</span>
+              </span>
+            </td>
+            <td class="origin-url-cell">
+              <div style="font-weight:700;text-transform:capitalize;">${escapeHtml(ev.channel || 'direct')}</div>
+              <div>${originHtml}</div>
+            </td>
+            <td>${escapeHtml(ev.deviceType)} / ${escapeHtml(ev.browser)} (${escapeHtml(ev.os)})</td>
+            <td>${typeBadge}</td>
+          </tr>`;
+      })
+      .join('');
+  }
+
   async function loadLinks() {
     const q = document.getElementById('searchLinksInput').value.trim();
     const status = document.getElementById('statusLinksSelect').value;
@@ -222,7 +266,6 @@
       .join('');
   }
 
-  // Delegação de eventos na tabela de links
   document.getElementById('linksTableBody').addEventListener('click', async (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
@@ -276,7 +319,6 @@
     }
   });
 
-  // Controlos de filtros e ações globais
   document.getElementById('filterPeriod').addEventListener('change', (e) => {
     const isCustom = e.target.value === 'custom';
     document.getElementById('filterFrom').classList.toggle('hidden', !isCustom);
