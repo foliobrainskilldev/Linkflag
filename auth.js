@@ -18,6 +18,39 @@ function getSessionTtlMs() {
 }
 
 /**
+ * Resolve opções seguras de cookie de acordo com o host e protocolo reais da requisição.
+ * Evita que o navegador rejeite o cookie por divergência de COOKIE_DOMAIN ou HTTP/HTTPS.
+ */
+function resolveCookieOptions(req) {
+  const forwardedProto = String((req && req.headers && req.headers['x-forwarded-proto']) || '').toLowerCase();
+  const isSecure = req
+    ? Boolean(req.secure || forwardedProto.includes('https'))
+    : process.env.NODE_ENV === 'production';
+
+  const configuredDomain = (process.env.COOKIE_DOMAIN || '').trim().toLowerCase().replace(/^\./, '');
+  const currentHost = req
+    ? String(req.hostname || (req.headers.host || '').split(':')[0]).toLowerCase()
+    : '';
+
+  // Só aplica COOKIE_DOMAIN se o hostname atual pertencer a esse domínio
+  let domain;
+  if (
+    configuredDomain &&
+    currentHost &&
+    (currentHost === configuredDomain || currentHost.endsWith(`.${configuredDomain}`))
+  ) {
+    domain = configuredDomain;
+  }
+
+  return {
+    secure: isSecure,
+    sameSite: 'lax',
+    path: '/',
+    ...(domain ? { domain } : {})
+  };
+}
+
+/**
  * Gera hash seguro da senha com bcrypt.
  */
 async function hashPassword(plainPassword) {
@@ -33,7 +66,7 @@ async function verifyPassword(plainPassword, passwordHash) {
 }
 
 /**
- * Assina um token de sessão HMAC-SHA256 sem dependências externas de JWT.
+ * Assina um token de sessão HMAC-SHA256.
  */
 function signSessionToken(payload) {
   const data = {
@@ -84,13 +117,11 @@ function verifySessionToken(token) {
 }
 
 /**
- * Define os cookies de sessão (httpOnly, secure em produção, sameSite=strict)
- * e o cookie de token CSRF (legível pelo cliente para envio no cabeçalho X-CSRF-Token).
+ * Define os cookies de sessão (httpOnly) e CSRF.
  */
-function setAuthCookies(res, user) {
-  const isProd = process.env.NODE_ENV === 'production';
+function setAuthCookies(res, user, req = null) {
   const maxAge = getSessionTtlMs();
-  const cookieDomain = (process.env.COOKIE_DOMAIN || '').trim() || undefined;
+  const baseOpts = resolveCookieOptions(req);
 
   const sessionToken = signSessionToken({
     uid: user._id,
@@ -101,21 +132,15 @@ function setAuthCookies(res, user) {
   const csrfToken = generateRandomToken(24);
 
   res.cookie(SESSION_COOKIE_NAME, sessionToken, {
+    ...baseOpts,
     httpOnly: true,
-    secure: isProd,
-    sameSite: 'strict',
-    maxAge,
-    path: '/',
-    domain: cookieDomain
+    maxAge
   });
 
   res.cookie(CSRF_COOKIE_NAME, csrfToken, {
+    ...baseOpts,
     httpOnly: false,
-    secure: isProd,
-    sameSite: 'strict',
-    maxAge,
-    path: '/',
-    domain: cookieDomain
+    maxAge
   });
 
   return csrfToken;
@@ -124,19 +149,11 @@ function setAuthCookies(res, user) {
 /**
  * Remove os cookies de sessão e CSRF no logout.
  */
-function clearAuthCookies(res) {
-  const isProd = process.env.NODE_ENV === 'production';
-  const cookieDomain = (process.env.COOKIE_DOMAIN || '').trim() || undefined;
+function clearAuthCookies(res, req = null) {
+  const baseOpts = resolveCookieOptions(req);
 
-  const opts = {
-    secure: isProd,
-    sameSite: 'strict',
-    path: '/',
-    domain: cookieDomain
-  };
-
-  res.clearCookie(SESSION_COOKIE_NAME, { ...opts, httpOnly: true });
-  res.clearCookie(CSRF_COOKIE_NAME, { ...opts, httpOnly: false });
+  res.clearCookie(SESSION_COOKIE_NAME, { ...baseOpts, httpOnly: true });
+  res.clearCookie(CSRF_COOKIE_NAME, { ...baseOpts, httpOnly: false });
 }
 
 module.exports = {

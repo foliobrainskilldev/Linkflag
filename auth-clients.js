@@ -1,7 +1,6 @@
 'use strict';
 
 (function () {
-  // Inicialização e alternância de tema claro/escuro
   const savedTheme = localStorage.getItem('lf_theme') || 'dark';
   document.documentElement.setAttribute('data-theme', savedTheme);
 
@@ -32,7 +31,6 @@
     alertBox.classList.add('hidden');
   }
 
-  // Validação em tempo real no registo
   if (registerForm) {
     const userInput = document.getElementById('username');
     const passInput = document.getElementById('password');
@@ -41,7 +39,13 @@
 
     userInput.addEventListener('input', () => {
       const val = userInput.value.trim();
-      const ok = /^[a-z0-9-]+$/.test(val) && val.length >= 3 && val.length <= 30 && !val.startsWith('-') && !val.endsWith('-') && !val.includes('--');
+      const ok =
+        /^[a-z0-9-]+$/.test(val) &&
+        val.length >= 3 &&
+        val.length <= 30 &&
+        !val.startsWith('-') &&
+        !val.endsWith('-') &&
+        !val.includes('--');
       userHint.className = `field-hint ${val ? (ok ? 'ok' : 'err') : ''}`;
       userHint.textContent = ok
         ? 'Nome de utilizador válido.'
@@ -65,6 +69,7 @@
       try {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, password })
         });
@@ -73,7 +78,7 @@
           showError(data.error || 'Não foi possível criar a conta.');
           return;
         }
-        window.location.href = '/dashboard';
+        window.location.replace('/dashboard');
       } catch {
         showError('Erro de ligação ao servidor. Tente novamente.');
       } finally {
@@ -82,7 +87,6 @@
     });
   }
 
-  // Submissão de login
   if (loginForm) {
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -95,6 +99,7 @@
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, password })
         });
@@ -103,7 +108,7 @@
           showError(data.error || 'Credenciais inválidas.');
           return;
         }
-        window.location.href = '/dashboard';
+        window.location.replace('/dashboard');
       } catch {
         showError('Erro de ligação ao servidor. Tente novamente.');
       } finally {

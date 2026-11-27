@@ -39,7 +39,7 @@ router.post('/register', authRateLimiter, async (req, res, next) => {
       role: 'user'
     });
 
-    const csrfToken = setAuthCookies(res, user);
+    const csrfToken = setAuthCookies(res, user, req);
 
     return res.status(201).json({
       user: {
@@ -59,7 +59,7 @@ router.post('/register', authRateLimiter, async (req, res, next) => {
 
 /**
  * POST /api/auth/login
- * Autenticação com proteção contra brute force (bloqueio temporário após falhas).
+ * Autenticação com proteção contra brute force.
  */
 router.post('/login', authRateLimiter, async (req, res, next) => {
   try {
@@ -99,7 +99,7 @@ router.post('/login', authRateLimiter, async (req, res, next) => {
       await user.save();
     }
 
-    const csrfToken = setAuthCookies(res, user);
+    const csrfToken = setAuthCookies(res, user, req);
 
     return res.json({
       user: {
@@ -118,13 +118,12 @@ router.post('/login', authRateLimiter, async (req, res, next) => {
  * POST /api/auth/logout
  */
 router.post('/logout', requireAuth, requireCsrf, (req, res) => {
-  clearAuthCookies(res);
+  clearAuthCookies(res, req);
   return res.json({ ok: true });
 });
 
 /**
  * GET /api/auth/me
- * Retorna a sessão atual e metadados públicos de configuração.
  */
 router.get('/me', requireAuth, (req, res) => {
   return res.json({
@@ -134,7 +133,7 @@ router.get('/me', requireAuth, (req, res) => {
       role: req.user.role
     },
     config: {
-      baseDomain: process.env.BASE_DOMAIN || 'dominio.com',
+      baseDomain: process.env.BASE_DOMAIN || 'go.seudominio.com',
       publicProtocol: process.env.PUBLIC_PROTOCOL || 'https',
       retentionDays: Number(process.env.CLICK_EVENTS_TTL_DAYS || 180)
     }
@@ -145,10 +144,6 @@ router.get('/me', requireAuth, (req, res) => {
 // ÁREA ADMINISTRATIVA (restrita a role === 'admin')
 // ============================================================================
 
-/**
- * GET /api/auth/admin/overview
- * Estatísticas globais da plataforma para administradores.
- */
 router.get('/admin/overview', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const [totalUsers, totalLinks, totalHumanClicks, totalBotClicks, customBotRules] = await Promise.all([
@@ -171,10 +166,6 @@ router.get('/admin/overview', requireAuth, requireAdmin, async (req, res, next) 
   }
 });
 
-/**
- * POST /api/auth/admin/bot-rules
- * Permite adicionar novas assinaturas de bots dinamicamente no MongoDB.
- */
 router.post('/admin/bot-rules', requireAuth, requireAdmin, requireCsrf, async (req, res, next) => {
   try {
     const pattern = String(req.body.pattern || '').trim().toLowerCase();
