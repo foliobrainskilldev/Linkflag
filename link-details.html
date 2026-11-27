@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Métricas do Subdomínio | LinkFlag</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:20px;">
+      <a href="/dashboard" class="brand-header" style="text-decoration:none;">
+        <iconify-icon icon="solar:flag-2-bold-duotone" width="26"></iconify-icon>
+        <span>LinkFlag</span>
+      </a>
+      <nav class="topbar-nav">
+        <a href="/dashboard" class="nav-link">
+          <iconify-icon icon="solar:chart-2-bold-duotone" width="18"></iconify-icon>
+          <span>Visão Geral</span>
+        </a>
+        <a href="/create-link" class="nav-link">
+          <iconify-icon icon="solar:add-circle-bold-duotone" width="18"></iconify-icon>
+          <span>Novo Link</span>
+        </a>
+      </nav>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="themeToggle" class="btn btn-secondary btn-icon" title="Alternar tema">
+        <iconify-icon icon="solar:sun-2-bold-duotone" width="18"></iconify-icon>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">
+          <iconify-icon icon="solar:link-round-bold-duotone" width="26"></iconify-icon>
+          <span id="detailTitle">A carregar...</span>
+        </h1>
+        <p id="detailSubdomain" class="page-subtitle">--</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="copyDetailUrlBtn" class="btn btn-secondary btn-sm">
+          <iconify-icon icon="solar:copy-bold-duotone" width="16"></iconify-icon>
+          <span>Copiar</span>
+        </button>
+        <a id="safeTestBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+          <iconify-icon icon="solar:shield-star-bold-duotone" width="16"></iconify-icon>
+          <span>Testar sem contar</span>
+        </a>
+        <button type="button" id="exportLinkCsvBtn" class="btn btn-secondary btn-sm">
+          <iconify-icon icon="solar:download-minimalistic-bold-duotone" width="16"></iconify-icon>
+          <span>CSV</span>
+        </button>
+        <a href="/dashboard" class="btn btn-primary btn-sm">
+          <iconify-icon icon="solar:arrow-left-bold-duotone" width="16"></iconify-icon>
+          <span>Voltar</span>
+        </a>
+      </div>
+    </div>
+
+    <div id="detailAlert" class="alert alert-error hidden"></div>
+
+    <section class="filter-bar">
+      <select id="detailPeriod" aria-label="Período">
+        <option value="today">Hoje</option>
+        <option value="yesterday">Ontem</option>
+        <option value="7d">Últimos 7 dias</option>
+        <option value="30d" selected>Últimos 30 dias</option>
+        <option value="90d">Últimos 90 dias</option>
+      </select>
+      <select id="detailDevice" aria-label="Dispositivo">
+        <option value="">Todos os dispositivos</option>
+        <option value="desktop">Desktop</option>
+        <option value="mobile">Mobile</option>
+        <option value="tablet">Tablet</option>
+      </select>
+      <select id="detailChannel" aria-label="Canal">
+        <option value="">Todos os canais</option>
+        <option value="direct">Direto</option>
+        <option value="social">Redes Sociais</option>
+        <option value="search">Busca</option>
+        <option value="email">E-mail</option>
+        <option value="qr_code">QR Code</option>
+        <option value="other">Outros</option>
+      </select>
+      <button type="button" id="applyDetailFilters" class="btn btn-primary">
+        <iconify-icon icon="solar:filter-bold-duotone" width="18"></iconify-icon>
+        <span>Atualizar</span>
+      </button>
+    </section>
+
+    <section class="kpi-grid">
+      <article class="card kpi-card">
+        <div class="kpi-top">
+          <span>Cliques Humanos</span>
+          <iconify-icon icon="solar:cursor-bold-duotone" width="20"></iconify-icon>
+        </div>
+        <div id="detailHumanClicks" class="kpi-value">0</div>
+      </article>
+      <article class="card kpi-card">
+        <div class="kpi-top">
+          <span>Visitantes Únicos</span>
+          <iconify-icon icon="solar:users-group-rounded-bold-duotone" width="20"></iconify-icon>
+        </div>
+        <div id="detailUniqueVisitors" class="kpi-value">0</div>
+      </article>
+      <article class="card kpi-card">
+        <div class="kpi-top">
+          <span>Bots Bloqueados</span>
+          <iconify-icon icon="solar:shield-warning-bold-duotone" width="20"></iconify-icon>
+        </div>
+        <div id="detailBotClicks" class="kpi-value">0</div>
+      </article>
+      <article class="card kpi-card">
+        <div class="kpi-top">
+          <span>Taxa de Bots</span>
+          <iconify-icon icon="solar:pie-chart-2-bold-duotone" width="20"></iconify-icon>
+        </div>
+        <div id="detailBotRate" class="kpi-value">0%</div>
+      </article>
+    </section>
+
+    <section class="grid-2">
+      <article class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <iconify-icon icon="solar:chart-square-bold-duotone" width="20"></iconify-icon>
+            <span>Cliques por Dia</span>
+          </h2>
+        </div>
+        <div class="chart-box">
+          <canvas id="detailChart"></canvas>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <iconify-icon icon="solar:global-bold-duotone" width="20"></iconify-icon>
+            <span>Países</span>
+          </h2>
+        </div>
+        <div id="detailCountries" class="metric-list"></div>
+      </article>
+    </section>
+
+    <section class="grid-3">
+      <article class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <iconify-icon icon="solar:share-circle-bold-duotone" width="20"></iconify-icon>
+            <span>Canais e Referrers</span>
+          </h2>
+        </div>
+        <div id="detailChannels" class="metric-list"></div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+        <div id="detailReferrers" class="metric-list"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <iconify-icon icon="solar:devices-bold-duotone" width="20"></iconify-icon>
+            <span>Dispositivos e Navegadores</span>
+          </h2>
+        </div>
+        <div id="detailDevices" class="metric-list"></div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+        <div id="detailBrowsers" class="metric-list"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <iconify-icon icon="solar:map-point-bold-duotone" width="20"></iconify-icon>
+            <span>Cidades e Sistemas</span>
+          </h2>
+        </div>
+        <div id="detailCities" class="metric-list"></div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+        <div id="detailOs" class="metric-list"></div>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">
+          <iconify-icon icon="solar:history-bold-duotone" width="20"></iconify-icon>
+          <span>Últimos Eventos (Sem Expor IP)</span>
+        </h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Data/Hora</th>
+              <th>País / Cidade</th>
+              <th>Canal / Referrer</th>
+              <th>Dispositivo / Navegador</th>
+              <th>Tipo</th>
+            </tr>
+          </thead>
+          <tbody id="recentClicksBody">
+            <tr><td colspan="5">A carregar eventos...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/analytics-client.js"></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Criar Conta | LinkFlag</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
+</head>
+<body>
+  <main class="auth-page">
+    <section class="auth-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="brand-header">
+          <iconify-icon icon="solar:flag-2-bold-duotone" width="28"></iconify-icon>
+          <span>LinkFlag</span>
+        </div>
+        <button type="button" id="themeToggle" class="btn btn-secondary btn-icon" title="Alternar tema">
+          <iconify-icon icon="solar:sun-2-bold-duotone" width="18"></iconify-icon>
+        </button>
+      </div>
+
+      <p class="auth-subtitle">Cadastro rápido: apenas nome de utilizador e senha. Sem e-mail ou dados pessoais.</p>
+
+      <div id="authAlert" class="alert alert-error hidden"></div>
+
+      <form id="registerForm" novalidate>
+        <div class="form-group">
+          <label for="username">Nome de utilizador</label>
+          <input id="username" name="username" type="text" autocomplete="username" placeholder="ex: acacio-dev" required>
+          <div id="usernameHint" class="field-hint">3 a 30 caracteres: letras minúsculas, números e hífen (sem espaços).</div>
+        </div>
+
+        <div class="form-group">
+          <label for="password">Senha</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required>
+          <div id="passwordHint" class="field-hint">Use pelo menos 8 caracteres.</div>
+        </div>
+
+        <button type="submit" id="submitBtn" class="btn btn-primary btn-block">
+          <iconify-icon icon="solar:user-plus-bold-duotone" width="18"></iconify-icon>
+          <span>Criar conta</span>
+        </button>
+      </form>
+
+      <p style="margin-top:20px;text-align:center;font-size:0.88rem;color:var(--text-muted);">
+        Já possui conta? <a href="/login">Entrar</a>
+      </p>
+    </section>
+  </main>
+
+  <script src="/auth-client.js"></script>
+</body>
+</html>

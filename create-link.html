@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Criar Subdomínio | LinkFlag</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:20px;">
+      <a href="/dashboard" class="brand-header" style="text-decoration:none;">
+        <iconify-icon icon="solar:flag-2-bold-duotone" width="26"></iconify-icon>
+        <span>LinkFlag</span>
+      </a>
+      <nav class="topbar-nav">
+        <a href="/dashboard" class="nav-link">
+          <iconify-icon icon="solar:chart-2-bold-duotone" width="18"></iconify-icon>
+          <span>Visão Geral</span>
+        </a>
+        <a href="/create-link" class="nav-link active">
+          <iconify-icon icon="solar:add-circle-bold-duotone" width="18"></iconify-icon>
+          <span>Novo Link</span>
+        </a>
+      </nav>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="themeToggle" class="btn btn-secondary btn-icon" title="Alternar tema">
+        <iconify-icon icon="solar:sun-2-bold-duotone" width="18"></iconify-icon>
+      </button>
+    </div>
+  </header>
+
+  <main class="container" style="max-width:780px;">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">
+          <iconify-icon icon="solar:link-round-bold-duotone" width="26"></iconify-icon>
+          <span id="formPageTitle">Criar Novo Subdomínio</span>
+        </h1>
+        <p class="page-subtitle">Todos os links usam subdomínios exclusivos no formato <strong>https://nomedolink.go.seudominio.com</strong>.</p>
+      </div>
+      <a href="/dashboard" class="btn btn-secondary">
+        <iconify-icon icon="solar:arrow-left-bold-duotone" width="18"></iconify-icon>
+        <span>Voltar</span>
+      </a>
+    </div>
+
+    <div id="linkFormAlert" class="alert alert-error hidden"></div>
+    <div id="linkFormSuccess" class="alert alert-success hidden"></div>
+
+    <section class="card">
+      <form id="createLinkForm" novalidate>
+        <div class="form-group">
+          <label for="slug">Nome do Subdomínio (digite apenas o nome, sem ".go.seudominio.com")</label>
+          <div class="input-addon-group">
+            <input id="slug" name="slug" type="text" placeholder="minhaloja" required autocomplete="off">
+            <span id="baseDomainAddon" class="input-addon">.go.seudominio.com</span>
+          </div>
+          <div id="liveUrlPreview" class="field-hint" style="font-weight:600;color:var(--primary);">
+            Seu link ficará assim: https://nomedolink.go.seudominio.com
+          </div>
+          <div id="slugStatus" class="field-hint">3 a 63 caracteres: letras minúsculas, números e hífen (sem espaços, pontos ou hífens duplicados).</div>
+        </div>
+
+        <div class="form-group">
+          <label for="destinationUrl">URL de Destino</label>
+          <input id="destinationUrl" name="destinationUrl" type="url" placeholder="https://exemplo.com/pagina" required>
+          <div class="field-hint">Apenas http:// ou https:// válidos. Endereços locais, IPs privados e scripts são bloqueados.</div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="title">Título (opcional)</label>
+            <input id="title" name="title" type="text" maxlength="140" placeholder="Campanha de Lançamento">
+          </div>
+
+          <div class="form-group">
+            <label for="redirectType">Tipo de Redirecionamento</label>
+            <select id="redirectType" name="redirectType">
+              <option value="302" selected>302 - Temporário (Recomendado para métricas)</option>
+              <option value="307">307 - Temporário Estrito</option>
+              <option value="301">301 - Permanente (Cache no navegador)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="expiresAt">Data de Expiração (opcional)</label>
+            <input id="expiresAt" name="expiresAt" type="datetime-local">
+          </div>
+
+          <div class="form-group">
+            <label for="linkPassword">Proteção por Senha (opcional)</label>
+            <input id="linkPassword" name="linkPassword" type="password" placeholder="Deixe vazio para acesso livre">
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:20px 0;">
+
+        <h3 style="margin:0 0 12px;font-size:0.98rem;display:flex;align-items:center;gap:8px;">
+          <iconify-icon icon="solar:share-circle-bold-duotone" width="20"></iconify-icon>
+          <span>Preview Social Seguro (Opcional)</span>
+        </h3>
+        <p class="page-subtitle" style="margin-bottom:16px;">
+          Exibido para Facebook, WhatsApp, X, Telegram, Slack e Discord sem revelar o URL de destino final.
+        </p>
+
+        <div class="form-group">
+          <label for="socialDescription">Descrição do Preview Social</label>
+          <textarea id="socialDescription" name="socialDescription" rows="2" maxlength="300" placeholder="Descrição curta exibida ao partilhar o subdomínio..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="socialImageUrl">URL da Imagem de Preview (opcional)</label>
+          <input id="socialImageUrl" name="socialImageUrl" type="url" placeholder="https://exemplo.com/imagem-og.jpg">
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
+          <a href="/dashboard" class="btn btn-secondary">Cancelar</a>
+          <button type="submit" id="saveLinkBtn" class="btn btn-primary">
+            <iconify-icon icon="solar:diskette-bold-duotone" width="18"></iconify-icon>
+            <span>Guardar Subdomínio</span>
+          </button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="/links-client.js"></script>
+</body>
+</html>
