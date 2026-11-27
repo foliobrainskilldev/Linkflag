@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Criar Subdomínio | LinkFlag</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/toast-select.css">
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
 </head>
 <body>
@@ -78,7 +79,7 @@
 
           <div class="form-group">
             <label for="redirectType">Tipo de Redirecionamento</label>
-            <select id="redirectType" name="redirectType">
+            <select id="redirectType" name="redirectType" aria-label="Tipo de Redirecionamento">
               <option value="302" selected>302 - Temporário (Recomendado para métricas)</option>
               <option value="307">307 - Temporário Estrito</option>
               <option value="301">301 - Permanente (Cache no navegador)</option>
@@ -129,6 +130,7 @@
     </section>
   </main>
 
+  <script src="/toast-select.js"></script>
   <script src="/links-client.js"></script>
 </body>
 </html>

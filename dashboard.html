@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Painel | LinkFlag</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/toast-select.css">
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
@@ -175,12 +176,14 @@
         </h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;max-width:380px;">
           <input type="text" id="searchLinksInput" placeholder="Pesquisar subdomínio..." style="flex:1;min-width:160px;">
-          <select id="statusLinksSelect" style="width:130px;">
-            <option value="all">Todos</option>
-            <option value="active">Ativos</option>
-            <option value="paused">Pausados</option>
-            <option value="expired">Expirados</option>
-          </select>
+          <div style="width:130px;">
+            <select id="statusLinksSelect" aria-label="Estado">
+              <option value="all">Todos</option>
+              <option value="active">Ativos</option>
+              <option value="paused">Pausados</option>
+              <option value="expired">Expirados</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -232,6 +235,7 @@
     </div>
   </div>
 
+  <script src="/toast-select.js"></script>
   <script src="/dashboard.js"></script>
 </body>
 </html>

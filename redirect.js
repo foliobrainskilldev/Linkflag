@@ -18,6 +18,51 @@ const IGNORED_SYSTEM_PATHS = new Set([
   '/ads.txt'
 ]);
 
+// Faixas CIDR da Meta / Facebook (AS32934) — bloqueia revisores disfarçados de Chrome/Firefox
+const META_CIDR_RANGES = [
+  '57.141.0.0/16',     // Corrige o vazamento de 57.141.18.73 e 57.141.18.80
+  '173.252.64.0/18',
+  '69.63.176.0/20',
+  '69.171.224.0/19',
+  '66.220.144.0/20',
+  '31.13.24.0/21',
+  '31.13.64.0/18',
+  '157.240.0.0/16',
+  '129.134.0.0/16',
+  '185.60.216.0/22',
+  '179.60.192.0/22',
+  '199.201.64.0/22',
+  '204.15.20.0/22'
+];
+
+function ipv4ToInt(ip) {
+  const parts = String(ip || '').trim().split('.');
+  if (parts.length !== 4) return null;
+  let num = 0;
+  for (const part of parts) {
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    num = (num << 8) + n;
+  }
+  return num >>> 0;
+}
+
+function isIpInCidr(ip, cidr) {
+  const [range, bitsStr] = cidr.split('/');
+  const ipInt = ipv4ToInt(ip);
+  const rangeInt = ipv4ToInt(range);
+  const bits = Number(bitsStr);
+  if (ipInt === null || rangeInt === null || Number.isNaN(bits)) return false;
+  const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+  return (ipInt & mask) === (rangeInt & mask);
+}
+
+function isMetaDatacenterIp(rawIp) {
+  if (!rawIp) return false;
+  const cleanIp = String(rawIp).split(',')[0].trim().replace(/^::ffff:/, '');
+  return META_CIDR_RANGES.some((cidr) => isIpInCidr(cleanIp, cidr));
+}
+
 async function subdomainRedirectHandler(req, res, next) {
   const BASE_DOMAIN = (process.env.BASE_DOMAIN || 'go.seudominio.com').toLowerCase();
   const APP_DOMAIN = (process.env.APP_DOMAIN || 'app.seudominio.com').toLowerCase();
@@ -91,8 +136,11 @@ async function subdomainRedirectHandler(req, res, next) {
   const userAgent = String(req.headers['user-agent'] || '');
   const referrer = String(req.headers.referer || req.headers.referrer || '');
 
-  // CAMADA 1 — Bloqueio de bots e previews sociais ANTES do redirecionamento
-  const botVerdict = detectBotRequest(req);
+  // CAMADA 1 — Bloqueio por CIDR da Meta + deteção de bots ANTES do redirecionamento
+  const botVerdict = isMetaDatacenterIp(clientIp)
+    ? { isBot: true, category: 'social_preview', reason: 'meta_cidr' }
+    : detectBotRequest(req);
+
   if (botVerdict.isBot) {
     enqueueClickEvent({
       linkId: link._id,
@@ -261,5 +309,6 @@ function renderPasswordPromptPage(link, errorMessage) {
 }
 
 module.exports = {
-  subdomainRedirectHandler
+  subdomainRedirectHandler,
+  isMetaDatacenterIp
 };

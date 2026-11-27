@@ -12,6 +12,49 @@ const {
   logger
 } = require('./utils');
 
+const META_CIDR_RANGES = [
+  '57.141.0.0/16',
+  '173.252.64.0/18',
+  '69.63.176.0/20',
+  '69.171.224.0/19',
+  '66.220.144.0/20',
+  '31.13.24.0/21',
+  '31.13.64.0/18',
+  '157.240.0.0/16',
+  '129.134.0.0/16',
+  '185.60.216.0/22',
+  '179.60.192.0/22',
+  '199.201.64.0/22',
+  '204.15.20.0/22'
+];
+
+function ipv4ToInt(ip) {
+  const parts = String(ip || '').trim().split('.');
+  if (parts.length !== 4) return null;
+  let num = 0;
+  for (const part of parts) {
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    num = (num << 8) + n;
+  }
+  return num >>> 0;
+}
+
+function isMetaIp(rawIp) {
+  if (!rawIp) return false;
+  const cleanIp = String(rawIp).split(',')[0].trim().replace(/^::ffff:/, '');
+  const ipInt = ipv4ToInt(cleanIp);
+  if (ipInt === null) return false;
+  return META_CIDR_RANGES.some((cidr) => {
+    const [range, bitsStr] = cidr.split('/');
+    const rangeInt = ipv4ToInt(range);
+    const bits = Number(bitsStr);
+    if (rangeInt === null || Number.isNaN(bits)) return false;
+    const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+    return (ipInt & mask) === (rangeInt & mask);
+  });
+}
+
 const clickQueue = [];
 let isProcessingQueue = false;
 const MAX_QUEUE_SIZE = 5000;
@@ -61,10 +104,17 @@ async function recordClickEvent(payload) {
 
   const occurredAt = payload.occurredAt ? new Date(payload.occurredAt) : new Date();
 
-  const layer2Bot =
-    botVerdict && botVerdict.isBot
-      ? botVerdict
-      : detectBotRequest({ headers: headers || { 'user-agent': userAgent }, path: '/' }, { skipBurstCheck: true });
+  let layer2Bot;
+  if (botVerdict && botVerdict.isBot) {
+    layer2Bot = botVerdict;
+  } else if (isMetaIp(clientIp)) {
+    layer2Bot = { isBot: true, category: 'social_preview' };
+  } else {
+    layer2Bot = detectBotRequest(
+      { headers: headers || { 'user-agent': userAgent }, path: '/' },
+      { skipBurstCheck: true }
+    );
+  }
 
   const isBot = Boolean(layer2Bot.isBot);
   const botCategory = isBot ? (layer2Bot.category || 'unknown') : null;
