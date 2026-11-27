@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
 :root {
   --bg: #f8fafc;
   --bg-elevated: #ffffff;
@@ -16,7 +18,7 @@
   --danger-soft: rgba(220, 38, 38, 0.12);
   --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
   --radius: 22px;
-  --radius-sm: 14px;
+  --radius-sm: 12px;
 }
 
 [data-theme="dark"] {
@@ -49,7 +51,7 @@ body {
   padding: 0;
   width: 100%;
   overflow-x: hidden;
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
@@ -243,7 +245,7 @@ iconify-icon {
 }
 
 /* ============================================================================
-   CARTÕES E KPIS (ESTILO APP MODERNO)
+   CARTÕES E KPIS
    ============================================================================ */
 .card {
   background: var(--bg-elevated);
@@ -252,6 +254,7 @@ iconify-icon {
   padding: 20px;
   box-shadow: var(--shadow);
   width: 100%;
+  margin-bottom: 18px;
 }
 
 .card-header {
@@ -275,6 +278,7 @@ iconify-icon {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin-bottom: 0;
 }
 
 .kpi-top {
@@ -341,14 +345,20 @@ input[type="datetime-local"],
 select,
 textarea {
   width: 100%;
-  padding: 11px 14px;
+  padding: 0 14px;
+  height: 42px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-family: inherit;
   transition: border-color 0.15s;
+}
+
+textarea {
+  height: auto;
+  padding: 10px 14px;
 }
 
 input:focus,
@@ -402,7 +412,8 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 10px 18px;
+  height: 42px;
+  padding: 0 18px;
   border-radius: 999px;
   border: 1px solid transparent;
   font-family: inherit;
@@ -459,7 +470,8 @@ textarea:focus {
 }
 
 .btn-sm {
-  padding: 7px 12px;
+  height: 34px;
+  padding: 0 12px;
   font-size: 0.8rem;
 }
 
@@ -468,11 +480,12 @@ textarea:focus {
 }
 
 /* ============================================================================
-   FILTROS, TABELAS, ORIGEM E IP
+   FILTROS, DROPDOWN TOAST, TABELAS, ORIGEM E IP
    ============================================================================ */
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
   margin-bottom: 20px;
   padding: 14px;
@@ -483,10 +496,166 @@ textarea:focus {
 }
 
 .filter-bar select,
-.filter-bar input {
+.filter-bar input,
+.filter-bar .lf-select-trigger {
   width: auto;
   min-width: 140px;
   flex: 1 1 140px;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+}
+
+/* Dropdown Toast */
+select.lf-native-hidden {
+  position: absolute !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.lf-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+  padding: 0 14px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lf-select-trigger:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.lf-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lf-chevron {
+  width: 16px;
+  height: 16px;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.lf-toast-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.55);
+  backdrop-filter: blur(2px);
+  z-index: 9998;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.lf-toast-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lf-toast-sheet {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translate(-50%, 20px);
+  width: calc(100% - 24px);
+  max-width: 420px;
+  max-height: 62vh;
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 14px 36px rgba(2, 6, 23, 0.45);
+  z-index: 9999;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lf-toast-sheet.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.lf-toast-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.lf-toast-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.lf-toast-list {
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lf-toast-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lf-toast-option:hover,
+.lf-toast-option:active {
+  background: var(--primary-soft);
+}
+
+.lf-toast-option.selected {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
 }
 
 .table-wrap {
@@ -697,7 +866,7 @@ th {
 }
 
 /* ============================================================================
-   RESPONSIVIDADE MOBILE (CENTRALIZADO E ALINHADO)
+   RESPONSIVIDADE MOBILE
    ============================================================================ */
 @media (max-width: 960px) {
   .kpi-grid {
@@ -767,11 +936,15 @@ th {
     align-items: stretch;
   }
 
+  /* CORREÇÃO DO BUG DOS 140PX EM MOBILE */
   .filter-bar select,
   .filter-bar input,
+  .filter-bar .lf-select-trigger,
   .filter-bar .btn {
+    flex: none !important;
     width: 100%;
     min-width: 0;
+    height: 42px;
   }
 
   .mobile-bottom-nav {

@@ -16,7 +16,7 @@ const app = express();
 // Configuração de proxy reverso (Cloudflare, Nginx, Render, etc.)
 app.set('trust proxy', Number(process.env.TRUST_PROXY || 1));
 
-// Cabeçalhos de segurança HTTP (CSP ajustada para Iconify e Chart.js)
+// Cabeçalhos de segurança HTTP (CSP ajustada para Iconify, Chart.js e Google Fonts)
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -64,13 +64,14 @@ app.use('/api/auth', authRoutes);
 app.use('/api/links', linkRoutes);
 app.use('/api/analytics', analyticsRoutes);
 
-// 4. Ficheiros estáticos permitidos explicitamente (evita expor ficheiros do servidor na raiz)
+// 4. Ficheiros estáticos permitidos explicitamente
 const PUBLIC_ASSETS = new Set([
   'styles.css',
   'auth-client.js',
   'dashboard.js',
   'links-client.js',
-  'analytics-client.js'
+  'analytics-client.js',
+  'toast-select.js'
 ]);
 
 app.get('/:asset', (req, res, next) => {
