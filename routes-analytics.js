@@ -3,50 +3,85 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const { Link, ClickEvent } = require('./models');
-const { resolvePeriodRange } = require('./analytics');
 const { requireAuth } = require('./middleware');
-const { getCountryInfo, escapeCsvField, buildShortUrl } = require('./utils');
+const { resolvePeriodRange } = require('./analytics');
+const { getCountryInfo, buildShortUrl } = require('./utils');
 
 const router = express.Router();
 router.use(requireAuth);
 
-function buildBaseMatch(userId, query, start, end) {
-  const match = {
+function buildEventFilter(userId, query, start, end, linkId) {
+  const filter = {
     userId: new mongoose.Types.ObjectId(userId),
     occurredAt: { $gte: start, $lte: end }
   };
 
-  if (query.linkId && mongoose.Types.ObjectId.isValid(query.linkId)) {
-    match.linkId = new mongoose.Types.ObjectId(query.linkId);
+  if (linkId) {
+    filter.linkId = new mongoose.Types.ObjectId(linkId);
   }
-  if (query.country && /^[A-Za-z]{2}$/.test(query.country)) {
-    match.country = query.country.toUpperCase();
-  }
-  if (query.device && ['desktop', 'mobile', 'tablet', 'unknown'].includes(query.device)) {
-    match.deviceType = query.device;
+  if (query.device && ['desktop', 'mobile', 'tablet'].includes(query.device)) {
+    filter.deviceType = query.device;
   }
   if (query.channel && ['direct', 'social', 'search', 'email', 'qr_code', 'other'].includes(query.channel)) {
-    match.channel = query.channel;
+    filter.channel = query.channel;
+  }
+  if (query.country && /^[A-Za-z]{2}$/.test(String(query.country).trim())) {
+    filter.country = String(query.country).trim().toUpperCase();
   }
   if (query.referrer && String(query.referrer).trim()) {
-    match.referrerDomain = String(query.referrer).trim().toLowerCase();
+    filter.referrerDomain = String(query.referrer).trim().toLowerCase();
   }
 
-  return match;
+  return filter;
 }
 
 function calcTrend(current, previous) {
-  if (previous === 0) return current > 0 ? 100 : 0;
+  if (!previous) return current > 0 ? 100 : 0;
   return Math.round(((current - previous) / previous) * 100);
 }
 
+function mapRecentClick(ev) {
+  const info = getCountryInfo(ev.country);
+  return {
+    occurredAt: ev.occurredAt,
+    slug: ev.slug,
+    country: ev.country,
+    countryName: ev.countryName || info.name,
+    flagIcon: info.flagIcon,
+    city: ev.city || '',
+    publicIp: ev.publicIp || '',
+    channel: ev.channel || 'direct',
+    referrer: ev.referrer || '',
+    originUrl: ev.referrer || 'Acesso direto',
+    deviceType: ev.deviceType || 'unknown',
+    browser: ev.browser || 'Desconhecido',
+    os: ev.os || 'Desconhecido',
+    isBot: Boolean(ev.isBot),
+    botCategory: ev.botCategory || null
+  };
+}
+
+function escapeCsvCell(val) {
+  const str = String(val == null ? '' : val).replace(/"/g, '""');
+  return `"${str}"`;
+}
+
+// ============================================================================
+// GET /api/analytics/overview — Visão geral do Painel + Últimos Eventos
+// ============================================================================
 router.get('/overview', async (req, res, next) => {
   try {
     const userId = req.user.uid;
-    const { start, end, prevStart, prevEnd } = resolvePeriodRange(req.query.period, req.query.from, req.query.to);
+    const { start, end, prevStart, prevEnd } = resolvePeriodRange(
+      req.query.period || '30d',
+      req.query.from,
+      req.query.to
+    );
 
-    const currentMatch = buildBaseMatch(userId, req.query, start, end);
-    const prevMatch = buildBaseMatch(userId, req.query, prevStart, prevEnd);
+    const baseFilter = buildEventFilter(userId, req.query, start, end);
+    const prevFilter = buildEventFilter(userId, req.query, prevStart, prevEnd);
+    const humanFilter = { ...baseFilter, isBot: false };
+    const prevHumanFilter = { ...prevFilter, isBot: false };
 
     const now = new Date();
     const startToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
@@ -55,327 +90,273 @@ router.get('/overview', async (req, res, next) => {
     const userObjId = new mongoose.Types.ObjectId(userId);
 
     const [
-      currentFacet,
-      prevHumanCount,
-      prevCountriesRaw,
-      quickCounters,
-      activeLinksCount,
-      topLinkRaw
+      humanClicksPeriod,
+      prevHumanClicks,
+      botClicksBlocked,
+      uniqueIps,
+      todayCount,
+      last7dCount,
+      last30dCount,
+      activeLinks,
+      topLinkAgg,
+      byDayAgg,
+      countriesAgg,
+      prevCountriesAgg,
+      recentDocs
     ] = await Promise.all([
+      ClickEvent.countDocuments(humanFilter),
+      ClickEvent.countDocuments(prevHumanFilter),
+      ClickEvent.countDocuments({ ...baseFilter, isBot: true }),
+      ClickEvent.distinct('ipHash', humanFilter),
+      ClickEvent.countDocuments({ userId: userObjId, isBot: false, occurredAt: { $gte: startToday } }),
+      ClickEvent.countDocuments({ userId: userObjId, isBot: false, occurredAt: { $gte: start7d } }),
+      ClickEvent.countDocuments({ userId: userObjId, isBot: false, occurredAt: { $gte: start30d } }),
+      Link.countDocuments({
+        userId: userObjId,
+        isActive: true,
+        $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }]
+      }),
       ClickEvent.aggregate([
-        { $match: currentMatch },
-        {
-          $facet: {
-            summary: [
-              {
-                $group: {
-                  _id: null,
-                  humanClicks: { $sum: { $cond: [{ $eq: ['$isBot', false] }, 1, 0] } },
-                  botClicks: { $sum: { $cond: [{ $eq: ['$isBot', true] }, 1, 0] } },
-                  uniqueIps: { $addToSet: { $cond: [{ $eq: ['$isBot', false] }, '$ipHash', null] } }
-                }
-              }
-            ],
-            byDay: [
-              { $match: { isBot: false } },
-              { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt' } }, clicks: { $sum: 1 } } },
-              { $sort: { _id: 1 } }
-            ],
-            countries: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$country', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } },
-              { $limit: 20 }
-            ],
-            devices: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$deviceType', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } }
-            ],
-            channels: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$channel', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } }
-            ],
-            referrers: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$referrerDomain', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } },
-              { $limit: 10 }
-            ]
-          }
-        }
-      ]),
-      ClickEvent.countDocuments({ ...prevMatch, isBot: false }),
-      ClickEvent.aggregate([
-        { $match: { ...prevMatch, isBot: false } },
-        { $group: { _id: '$country', clicks: { $sum: 1 } } }
-      ]),
-      ClickEvent.aggregate([
-        { $match: { userId: userObjId, isBot: false } },
-        {
-          $group: {
-            _id: null,
-            totalAllTime: { $sum: 1 },
-            today: { $sum: { $cond: [{ $gte: ['$occurredAt', startToday] }, 1, 0] } },
-            last7d: { $sum: { $cond: [{ $gte: ['$occurredAt', start7d] }, 1, 0] } },
-            last30d: { $sum: { $cond: [{ $gte: ['$occurredAt', start30d] }, 1, 0] } }
-          }
-        }
-      ]),
-      Link.countDocuments({ userId, isActive: true, $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] }),
-      ClickEvent.aggregate([
-        { $match: { ...currentMatch, isBot: false } },
-        { $group: { _id: '$linkId', slug: { $first: '$slug' }, clicks: { $sum: 1 } } },
+        { $match: humanFilter },
+        { $group: { _id: '$slug', clicks: { $sum: 1 } } },
         { $sort: { clicks: -1 } },
         { $limit: 1 }
-      ])
+      ]),
+      ClickEvent.aggregate([
+        { $match: humanFilter },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt' } },
+            clicks: { $sum: 1 }
+          }
+        },
+        { $sort: { _id: 1 } }
+      ]),
+      ClickEvent.aggregate([
+        { $match: humanFilter },
+        { $group: { _id: '$country', clicks: { $sum: 1 } } },
+        { $sort: { clicks: -1 } },
+        { $limit: 10 }
+      ]),
+      ClickEvent.aggregate([
+        { $match: prevHumanFilter },
+        { $group: { _id: '$country', clicks: { $sum: 1 } } }
+      ]),
+      ClickEvent.find(baseFilter).sort({ occurredAt: -1 }).limit(30).lean()
     ]);
 
-    const facet = currentFacet[0] || {};
-    const summary = (facet.summary && facet.summary[0]) || { humanClicks: 0, botClicks: 0, uniqueIps: [] };
-    const uniqueVisitors = (summary.uniqueIps || []).filter(Boolean).length;
-    const totalHumanPeriod = summary.humanClicks || 0;
-
-    const prevCountryMap = new Map(prevCountriesRaw.map((c) => [c._id, c.clicks]));
-    const countries = (facet.countries || []).map((c) => {
+    const prevCountryMap = new Map(prevCountriesAgg.map((c) => [c._id, c.clicks]));
+    const countries = countriesAgg.map((c) => {
       const info = getCountryInfo(c._id);
+      const prev = prevCountryMap.get(c._id) || 0;
       return {
         code: info.code,
         name: info.name,
         flagIcon: info.flagIcon,
         clicks: c.clicks,
-        percentage: totalHumanPeriod > 0 ? Math.round((c.clicks / totalHumanPeriod) * 1000) / 10 : 0,
-        trend: calcTrend(c.clicks, prevCountryMap.get(c._id) || 0)
+        percentage: humanClicksPeriod ? Math.round((c.clicks / humanClicksPeriod) * 100) : 0,
+        trend: calcTrend(c.clicks, prev)
       };
     });
 
-    const qc = quickCounters[0] || { totalAllTime: 0, today: 0, last7d: 0, last30d: 0 };
-    const topLink = topLinkRaw[0]
-      ? { id: topLinkRaw[0]._id, slug: topLinkRaw[0].slug, shortUrl: buildShortUrl(topLinkRaw[0].slug), clicks: topLinkRaw[0].clicks }
-      : null;
+    const topLink = topLinkAgg[0] ? { slug: topLinkAgg[0]._id, clicks: topLinkAgg[0].clicks } : null;
 
     return res.json({
-      period: { start, end },
       kpis: {
-        humanClicksPeriod: totalHumanPeriod,
-        humanClicksTrend: calcTrend(totalHumanPeriod, prevHumanCount),
-        uniqueVisitors,
-        botClicksBlocked: summary.botClicks || 0,
-        totalAllTime: qc.totalAllTime,
-        today: qc.today,
-        last7d: qc.last7d,
-        last30d: qc.last30d,
-        activeLinks: activeLinksCount,
+        humanClicksPeriod,
+        humanClicksTrend: calcTrend(humanClicksPeriod, prevHumanClicks),
+        uniqueVisitors: uniqueIps.length,
+        today: todayCount,
+        last7d: last7dCount,
+        last30d: last30dCount,
+        botClicksBlocked,
+        activeLinks,
         topLink
       },
-      byDay: (facet.byDay || []).map((d) => ({ date: d._id, clicks: d.clicks })),
+      byDay: byDayAgg.map((d) => ({ date: d._id, clicks: d.clicks })),
       countries,
-      devices: (facet.devices || []).map((d) => ({ name: d._id, clicks: d.clicks })),
-      channels: (facet.channels || []).map((c) => ({ name: c._id, clicks: c.clicks })),
-      referrers: (facet.referrers || []).map((r) => ({ domain: r._id, clicks: r.clicks }))
+      recentClicks: recentDocs.map(mapRecentClick)
     });
   } catch (err) {
     return next(err);
   }
 });
 
+// ============================================================================
+// GET /api/analytics/links/:id — Métricas detalhadas de um subdomínio
+// ============================================================================
 router.get('/links/:id', async (req, res, next) => {
   try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ error: 'ID de link inválido.' });
     }
 
-    const link = await Link.findOne({ _id: req.params.id, userId: req.user.uid })
-      .select('-linkPasswordHash')
-      .lean();
+    const link = await Link.findOne({ _id: id, userId: req.user.uid }).lean();
     if (!link) {
       return res.status(404).json({ error: 'Link não encontrado.' });
     }
 
-    const { start, end, prevStart, prevEnd } = resolvePeriodRange(req.query.period, req.query.from, req.query.to);
-    const baseQuery = { ...req.query, linkId: req.params.id };
-    const currentMatch = buildBaseMatch(req.user.uid, baseQuery, start, end);
-    const prevMatch = buildBaseMatch(req.user.uid, baseQuery, prevStart, prevEnd);
+    const { start, end } = resolvePeriodRange(req.query.period || '30d', req.query.from, req.query.to);
+    const baseFilter = buildEventFilter(req.user.uid, req.query, start, end, link._id);
+    const humanFilter = { ...baseFilter, isBot: false };
 
-    const [facetRes, prevCountriesRaw, recentClicks] = await Promise.all([
+    const [
+      humanClicks,
+      botClicks,
+      uniqueIps,
+      byDayAgg,
+      countriesAgg,
+      channelsAgg,
+      referrersAgg,
+      devicesAgg,
+      browsersAgg,
+      citiesAgg,
+      osAgg,
+      recentDocs
+    ] = await Promise.all([
+      ClickEvent.countDocuments(humanFilter),
+      ClickEvent.countDocuments({ ...baseFilter, isBot: true }),
+      ClickEvent.distinct('ipHash', humanFilter),
       ClickEvent.aggregate([
-        { $match: currentMatch },
+        { $match: humanFilter },
         {
-          $facet: {
-            summary: [
-              {
-                $group: {
-                  _id: null,
-                  humanClicks: { $sum: { $cond: [{ $eq: ['$isBot', false] }, 1, 0] } },
-                  botClicks: { $sum: { $cond: [{ $eq: ['$isBot', true] }, 1, 0] } },
-                  uniqueIps: { $addToSet: { $cond: [{ $eq: ['$isBot', false] }, '$ipHash', null] } }
-                }
-              }
-            ],
-            byDay: [
-              { $match: { isBot: false } },
-              { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt' } }, clicks: { $sum: 1 } } },
-              { $sort: { _id: 1 } }
-            ],
-            countries: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$country', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } }
-            ],
-            cities: [
-              { $match: { isBot: false, city: { $ne: '' } } },
-              { $group: { _id: { city: '$city', country: '$country' }, clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } },
-              { $limit: 15 }
-            ],
-            referrers: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$referrerDomain', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } },
-              { $limit: 15 }
-            ],
-            channels: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$channel', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } }
-            ],
-            devices: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$deviceType', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } }
-            ],
-            browsers: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$browser', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } },
-              { $limit: 10 }
-            ],
-            os: [
-              { $match: { isBot: false } },
-              { $group: { _id: '$os', clicks: { $sum: 1 } } },
-              { $sort: { clicks: -1 } },
-              { $limit: 10 }
-            ]
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$occurredAt' } },
+            clicks: { $sum: 1 }
           }
-        }
+        },
+        { $sort: { _id: 1 } }
       ]),
       ClickEvent.aggregate([
-        { $match: { ...prevMatch, isBot: false } },
-        { $group: { _id: '$country', clicks: { $sum: 1 } } }
+        { $match: humanFilter },
+        { $group: { _id: '$country', clicks: { $sum: 1 } } },
+        { $sort: { clicks: -1 } },
+        { $limit: 10 }
       ]),
-      ClickEvent.find(currentMatch)
-        .select('occurredAt country countryName city referrer referrerDomain channel deviceType browser os publicIp isBot botCategory')
-        .sort({ occurredAt: -1 })
-        .limit(50)
-        .lean()
+      ClickEvent.aggregate([
+        { $match: humanFilter },
+        { $group: { _id: '$channel', clicks: { $sum: 1 } } },
+        { $sort: { clicks: -1 } }
+      ]),
+      ClickEvent.aggregate([
+        { $match: humanFilter },
+        { $group: { _id: '$referrerDomain', clicks: { $sum: 1 } } },
+        { $sort: { clicks: -1 } },
+        { $limit: 10 }
+      ]),
+      ClickEvent.aggregate([
+        { $match: humanFilter },
+        { $group: { _id: '$deviceType', clicks: { $sum: 1 } } },
+        { $sort: { clicks: -1 } }
+      ]),
+      ClickEvent.aggregate([
+        { $match: humanFilter },
+        { $group: { _id: '$browser', clicks: { $sum: 1 } } },
+        { $sort: { clicks: -1 } },
+        { $limit: 8 }
+      ]),
+      ClickEvent.aggregate([
+        { $match: { ...humanFilter, city: { $ne: '' } } },
+        { $group: { _id: '$city', clicks: { $sum: 1 } } },
+        { $sort: { clicks: -1 } },
+        { $limit: 8 }
+      ]),
+      ClickEvent.aggregate([
+        { $match: humanFilter },
+        { $group: { _id: '$os', clicks: { $sum: 1 } } },
+        { $sort: { clicks: -1 } },
+        { $limit: 8 }
+      ]),
+      ClickEvent.find(baseFilter).sort({ occurredAt: -1 }).limit(50).lean()
     ]);
 
-    const facet = facetRes[0] || {};
-    const summary = (facet.summary && facet.summary[0]) || { humanClicks: 0, botClicks: 0, uniqueIps: [] };
-    const humanClicks = summary.humanClicks || 0;
-    const botClicks = summary.botClicks || 0;
-    const totalTraffic = humanClicks + botClicks;
-    const botRate = totalTraffic > 0 ? Math.round((botClicks / totalTraffic) * 1000) / 10 : 0;
-
-    const prevCountryMap = new Map(prevCountriesRaw.map((c) => [c._id, c.clicks]));
-    const countries = (facet.countries || []).map((c) => {
-      const info = getCountryInfo(c._id);
-      return {
-        code: info.code,
-        name: info.name,
-        flagIcon: info.flagIcon,
-        clicks: c.clicks,
-        percentage: humanClicks > 0 ? Math.round((c.clicks / humanClicks) * 1000) / 10 : 0,
-        trend: calcTrend(c.clicks, prevCountryMap.get(c._id) || 0)
-      };
-    });
-
-    const cities = (facet.cities || []).map((c) => {
-      const info = getCountryInfo(c._id.country);
-      return { city: c._id.city, country: info.code, flagIcon: info.flagIcon, clicks: c.clicks };
-    });
+    const total = humanClicks + botClicks;
+    const botRate = total ? Number(((botClicks / total) * 100).toFixed(1)) : 0;
 
     return res.json({
-      link: { ...link, shortUrl: buildShortUrl(link.slug) },
+      link: {
+        _id: link._id,
+        slug: link.slug,
+        title: link.title,
+        shortUrl: buildShortUrl(link.slug),
+        destinationUrl: link.destinationUrl
+      },
       summary: {
         humanClicks,
-        uniqueVisitors: (summary.uniqueIps || []).filter(Boolean).length,
+        uniqueVisitors: uniqueIps.length,
         botClicks,
         botRate
       },
-      byDay: (facet.byDay || []).map((d) => ({ date: d._id, clicks: d.clicks })),
-      countries,
-      cities,
-      referrers: (facet.referrers || []).map((r) => ({ domain: r._id, clicks: r.clicks })),
-      channels: (facet.channels || []).map((c) => ({ name: c._id, clicks: c.clicks })),
-      devices: (facet.devices || []).map((d) => ({ name: d._id, clicks: d.clicks })),
-      browsers: (facet.browsers || []).map((b) => ({ name: b._id, clicks: b.clicks })),
-      os: (facet.os || []).map((o) => ({ name: o._id, clicks: o.clicks })),
-      recentClicks: recentClicks.map((rc) => {
-        const info = getCountryInfo(rc.country);
-        return {
-          ...rc,
-          countryName: info.name,
-          flagIcon: info.flagIcon,
-          originUrl: rc.referrer || 'Acesso direto',
-          publicIp: rc.publicIp || 'Indisponível'
-        };
-      })
+      byDay: byDayAgg.map((d) => ({ date: d._id, clicks: d.clicks })),
+      countries: countriesAgg.map((c) => {
+        const info = getCountryInfo(c._id);
+        return { code: info.code, name: info.name, flagIcon: info.flagIcon, clicks: c.clicks };
+      }),
+      channels: channelsAgg.map((c) => ({ name: c._id || 'direct', clicks: c.clicks })),
+      referrers: referrersAgg.map((r) => ({ domain: r._id || 'direct', clicks: r.clicks })),
+      devices: devicesAgg.map((d) => ({ name: d._id || 'unknown', clicks: d.clicks })),
+      browsers: browsersAgg.map((b) => ({ name: b._id || 'Desconhecido', clicks: b.clicks })),
+      cities: citiesAgg.map((c) => ({ city: c._id, clicks: c.clicks })),
+      os: osAgg.map((o) => ({ name: o._id || 'Desconhecido', clicks: o.clicks })),
+      recentClicks: recentDocs.map(mapRecentClick)
     });
   } catch (err) {
     return next(err);
   }
 });
 
+// ============================================================================
+// GET /api/analytics/export — Exportação CSV de eventos
+// ============================================================================
 router.get('/export', async (req, res, next) => {
   try {
-    const { start, end } = resolvePeriodRange(req.query.period, req.query.from, req.query.to);
-    const match = buildBaseMatch(req.user.uid, req.query, start, end);
-    match.isBot = false;
+    const { start, end } = resolvePeriodRange(req.query.period || '30d', req.query.from, req.query.to);
+    const linkId = req.query.linkId && mongoose.Types.ObjectId.isValid(req.query.linkId)
+      ? req.query.linkId
+      : null;
 
-    const events = await ClickEvent.find(match)
-      .select('occurredAt slug country countryName city referrer referrerDomain channel deviceType browser os publicIp')
-      .sort({ occurredAt: -1 })
-      .limit(10000)
-      .lean();
+    const filter = buildEventFilter(req.user.uid, req.query, start, end, linkId);
+    const events = await ClickEvent.find(filter).sort({ occurredAt: -1 }).limit(5000).lean();
 
     const header = [
-      'Data_UTC',
-      'Subdominio',
-      'IP_Publico',
-      'Codigo_Pais',
-      'Pais',
+      'Data/Hora',
+      'Subdomínio',
+      'País',
       'Cidade',
-      'URL_Origem',
-      'Dominio_Origem',
+      'IP Público',
       'Canal',
+      'Referrer',
       'Dispositivo',
       'Navegador',
-      'Sistema_Operacional'
+      'Sistema',
+      'Bot',
+      'Categoria Bot'
     ].join(',');
 
     const rows = events.map((ev) =>
       [
-        escapeCsvField(new Date(ev.occurredAt).toISOString()),
-        escapeCsvField(ev.slug),
-        escapeCsvField(ev.publicIp || ''),
-        escapeCsvField(ev.country),
-        escapeCsvField(ev.countryName),
-        escapeCsvField(ev.city || ''),
-        escapeCsvField(ev.referrer || 'Acesso direto'),
-        escapeCsvField(ev.referrerDomain),
-        escapeCsvField(ev.channel),
-        escapeCsvField(ev.deviceType),
-        escapeCsvField(ev.browser),
-        escapeCsvField(ev.os)
-      ].join(',')
+        new Date(ev.occurredAt).toISOString(),
+        ev.slug,
+        ev.countryName,
+        ev.city,
+        ev.publicIp,
+        ev.channel,
+        ev.referrer || 'Acesso direto',
+        ev.deviceType,
+        ev.browser,
+        ev.os,
+        ev.isBot ? 'Sim' : 'Não',
+        ev.botCategory || ''
+      ]
+        .map(escapeCsvCell)
+        .join(',')
     );
 
     const csv = [header, ...rows].join('\n');
-    res.set('Content-Type', 'text/csv; charset=utf-8');
-    res.set('Content-Disposition', 'attachment; filename="linkflag-relatorio.csv"');
-    return res.send(csv);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="linkflag-analytics.csv"');
+    return res.send('\uFEFF' + csv);
   } catch (err) {
     return next(err);
   }
