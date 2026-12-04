@@ -12,7 +12,9 @@ const {
   logger
 } = require('./utils');
 
-const META_CIDR_RANGES = [
+// Faixas CIDR da Meta/Facebook (AS32934) e Amazon AWS usadas por revisores de anúncios
+const BOT_DATACENTER_CIDRS = [
+  // Meta / Facebook
   '57.141.0.0/16',
   '173.252.64.0/18',
   '69.63.176.0/20',
@@ -25,7 +27,13 @@ const META_CIDR_RANGES = [
   '185.60.216.0/22',
   '179.60.192.0/22',
   '199.201.64.0/22',
-  '204.15.20.0/22'
+  '204.15.20.0/22',
+  // Amazon AWS (EC2)
+  '34.192.0.0/10',
+  '44.224.0.0/11',
+  '16.144.0.0/15',
+  '52.0.0.0/11',
+  '54.64.0.0/11'
 ];
 
 function ipv4ToInt(ip) {
@@ -40,12 +48,12 @@ function ipv4ToInt(ip) {
   return num >>> 0;
 }
 
-function isMetaIp(rawIp) {
+function isBotDatacenterIp(rawIp) {
   if (!rawIp) return false;
   const cleanIp = String(rawIp).split(',')[0].trim().replace(/^::ffff:/, '');
   const ipInt = ipv4ToInt(cleanIp);
   if (ipInt === null) return false;
-  return META_CIDR_RANGES.some((cidr) => {
+  return BOT_DATACENTER_CIDRS.some((cidr) => {
     const [range, bitsStr] = cidr.split('/');
     const rangeInt = ipv4ToInt(range);
     const bits = Number(bitsStr);
@@ -107,7 +115,7 @@ async function recordClickEvent(payload) {
   let layer2Bot;
   if (botVerdict && botVerdict.isBot) {
     layer2Bot = botVerdict;
-  } else if (isMetaIp(clientIp)) {
+  } else if (isBotDatacenterIp(clientIp)) {
     layer2Bot = { isBot: true, category: 'social_preview' };
   } else {
     layer2Bot = detectBotRequest(

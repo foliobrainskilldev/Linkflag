@@ -18,9 +18,10 @@ const IGNORED_SYSTEM_PATHS = new Set([
   '/ads.txt'
 ]);
 
-// Faixas CIDR da Meta / Facebook (AS32934) — bloqueia revisores disfarçados de Chrome/Firefox
-const META_CIDR_RANGES = [
-  '57.141.0.0/16',     // Corrige o vazamento de 57.141.18.73 e 57.141.18.80
+// Faixas CIDR da Meta/Facebook (AS32934) e Amazon AWS usadas por revisores de anúncios
+const BOT_DATACENTER_CIDRS = [
+  // Meta / Facebook
+  '57.141.0.0/16',
   '173.252.64.0/18',
   '69.63.176.0/20',
   '69.171.224.0/19',
@@ -32,7 +33,13 @@ const META_CIDR_RANGES = [
   '185.60.216.0/22',
   '179.60.192.0/22',
   '199.201.64.0/22',
-  '204.15.20.0/22'
+  '204.15.20.0/22',
+  // Amazon AWS (EC2 — revisores disfarçados de Chrome/Windows)
+  '34.192.0.0/10',
+  '44.224.0.0/11',
+  '16.144.0.0/15',
+  '52.0.0.0/11',
+  '54.64.0.0/11'
 ];
 
 function ipv4ToInt(ip) {
@@ -57,10 +64,10 @@ function isIpInCidr(ip, cidr) {
   return (ipInt & mask) === (rangeInt & mask);
 }
 
-function isMetaDatacenterIp(rawIp) {
+function isBotDatacenterIp(rawIp) {
   if (!rawIp) return false;
   const cleanIp = String(rawIp).split(',')[0].trim().replace(/^::ffff:/, '');
-  return META_CIDR_RANGES.some((cidr) => isIpInCidr(cleanIp, cidr));
+  return BOT_DATACENTER_CIDRS.some((cidr) => isIpInCidr(cleanIp, cidr));
 }
 
 async function subdomainRedirectHandler(req, res, next) {
@@ -136,9 +143,9 @@ async function subdomainRedirectHandler(req, res, next) {
   const userAgent = String(req.headers['user-agent'] || '');
   const referrer = String(req.headers.referer || req.headers.referrer || '');
 
-  // CAMADA 1 — Bloqueio por CIDR da Meta + deteção de bots ANTES do redirecionamento
-  const botVerdict = isMetaDatacenterIp(clientIp)
-    ? { isBot: true, category: 'social_preview', reason: 'meta_cidr' }
+  // CAMADA 1 — Bloqueio por CIDR (Meta + AWS) + deteção de bots ANTES do redirecionamento
+  const botVerdict = isBotDatacenterIp(clientIp)
+    ? { isBot: true, category: 'social_preview', reason: 'datacenter_cidr' }
     : detectBotRequest(req);
 
   if (botVerdict.isBot) {
@@ -310,5 +317,6 @@ function renderPasswordPromptPage(link, errorMessage) {
 
 module.exports = {
   subdomainRedirectHandler,
-  isMetaDatacenterIp
+  isBotDatacenterIp,
+  isMetaDatacenterIp: isBotDatacenterIp
 };
